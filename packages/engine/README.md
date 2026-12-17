@@ -148,8 +148,10 @@ wenn ein einzelner Widerstand sehr klein ist. Das ist eine Spielnäherung.
 Das Netzwerk ist noch nicht mit Materialzellen, räumlichen elektrischen Feldern,
 Plasma, Wolken, Vulkan oder Wetter verbunden. `step_with_heat` liefert
 Verbindungswärme, die ein Aufrufer über `add_thermal_energy_j` in Zellen
-eintragen kann. Die Zuordnung und eine Transaktion über alle betroffenen
-Zellen erfolgen noch nicht automatisch. Die Schwellenspannung ist kein räumliches
+eintragen kann. `step_into_material` nimmt eine explizite Zuordnung von
+Knoten zu Zellen entgegen und bucht die Wärme je zur Hälfte auf die beiden
+Endpunkte. Netzwerk und alle betroffenen Zellen werden nur bei Erfolg gemeinsam
+geändert. Dazu wird das Netzwerk vorerst pro Tick kopiert. Die Schwellenspannung ist kein räumliches
 Durchschlagsfeld. Ohne diese Kopplungen entsteht noch kein Blitz.
 
 ```sh

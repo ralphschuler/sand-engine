@@ -38,6 +38,7 @@ pub struct ElectricalHeat {
 
 /// Passive resistive connections between capacitors. Each step reads a voltage
 /// snapshot, transfers charge simultaneously and records dissipated joules.
+#[derive(Clone)]
 pub struct ElectricalNetwork {
     dt: f64,
     nodes: Vec<ElectricalNode>,
@@ -110,6 +111,31 @@ impl ElectricalNetwork {
     pub fn heat_j(&self) -> f64 {
         self.heat
     }
+    /// Compute one step and deposit each connection's heat equally into its
+    /// endpoint cells. Electrical state and all deposits commit together.
+    /// Node positions are provided explicitly and may share a material cell.
+    pub fn step_into_material(
+        &mut self,
+        world: &mut crate::MaterialWorld,
+        positions: &[(usize, usize)],
+    ) -> io::Result<()> {
+        if positions.len() != self.nodes.len() {
+            return Err(invalid("one position per electrical node is required"));
+        }
+        let mut candidate = self.clone();
+        let heat = candidate.step_with_heat();
+        let mut deposits = Vec::with_capacity(heat.len() * 2);
+        for item in heat {
+            let (ax, ay) = positions[item.a];
+            let (bx, by) = positions[item.b];
+            deposits.push((ax, ay, item.joules * 0.5));
+            deposits.push((bx, by, item.joules * 0.5));
+        }
+        world.add_thermal_energy_batch(&deposits)?;
+        *self = candidate;
+        Ok(())
+    }
+
     pub fn step(&mut self) {
         self.step_with_heat();
     }

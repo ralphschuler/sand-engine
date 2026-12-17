@@ -255,6 +255,30 @@ impl ThermalWorld {
         Ok(())
     }
 
+    /// Atomically apply several caller-accounted energy transfers. Duplicate
+    /// positions are combined before validating the final temperature.
+    pub fn add_energy_batch(&mut self, transfers: &[(usize, usize, f64)]) -> io::Result<()> {
+        let mut totals = BTreeMap::<Point, f64>::new();
+        for &(x, y, energy) in transfers {
+            if !energy.is_finite() { return Err(bad("energy must be finite")); }
+            *totals.entry((x, y)).or_default() += energy;
+        }
+        let mut temperatures = Vec::with_capacity(totals.len());
+        for (p, energy) in totals {
+            let cell = self.cells.get(&p).ok_or_else(|| bad("energy target is empty"))?;
+            let temperature = cell.temperature_c + energy / self.capacity(cell);
+            if !energy.is_finite() || !within(temperature, MIN_C..=MAX_C) {
+                return Err(bad("energy transfer exceeds temperature bounds"));
+            }
+            temperatures.push((p, temperature));
+        }
+        for (p, temperature) in temperatures {
+            self.cells.get_mut(&p).expect("validated cell").temperature_c = temperature;
+            self.active.insert(p);
+        }
+        Ok(())
+    }
+
     pub(crate) fn swap_occupied(&mut self, from: Point, to: Point) {
         let a = self.cells.remove(&from).expect("checked origin");
         let b = self.cells.remove(&to).expect("checked destination");
