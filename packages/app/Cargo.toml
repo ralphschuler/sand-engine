@@ -19,3 +19,16 @@ tempfile = "3"
 libloading="0.8"
 [build-dependencies]
 cc="1"
+
+[features]
+gpu-lab = ["dep:wgpu"]
+
+[dependencies.wgpu]
+version = "26"
+optional = true
+default-features = false
+features = ["std", "vulkan-portability", "vulkan", "wgsl"]
+
+[[example]]
+name = "heat_gpu"
+required-features = ["gpu-lab"]
