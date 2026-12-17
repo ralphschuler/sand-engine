@@ -43,6 +43,24 @@ Windows (PowerShell):
 
 Der Host ohne Mod zeigt ein leeres Fenster. `--offline` benötigt keinen Internetzugriff. Wenn die Grafikbeschleunigung Probleme macht, zusätzlich `--cpu` verwenden. Die Downloads sind portable Archive, keine signierten Installer. Falls das Betriebssystem einen Unbekannt-Hinweis zeigt, zuerst Herkunft und Prüfsumme prüfen.
 
+## Optionale automatische Host-Updates
+
+Der normale Start mit `sand-host` bleibt offline und ändert die Installation nicht. Wenn du automatisch vor jedem Start auf eine neue stabile Version prüfen möchtest, starte stattdessen so:
+
+```sh
+./sand-update --auto -- --home "/Pfad/zur/sandclock-mod" --offline
+```
+
+Unter Windows (PowerShell):
+
+```powershell
+.\sand-update.exe --auto -- --home "C:\Pfad\sandclock-mod" --offline
+```
+
+Das `--offline` nach dem Trenner gilt für den Host und seine Mod. Der Updater selbst braucht GitHub-Zugriff und `curl`. `sand-update --check` prüft nur; `sand-update` ohne Parameter aktualisiert einmal ohne den Host zu starten. Ohne gültig signierten Download oder bei einem Netzwerkfehler startet `--auto` die vorhandene Version. Der Updater braucht Schreibrecht im entpackten Ordner und ändert weder JSON-Mods noch Spielstände. Unter Windows muss der alte Host vor dem Update geschlossen sein.
+
+Nach einem erfolgreichen Update bleibt `sand-host.previous` (Windows: `sand-host.previous.exe`) erhalten. Bei einem Fehler in der neuen Version Host schließen, die Sicherung zurück zu `sand-host` bzw. `sand-host.exe` kopieren und den normalen Start ohne `sand-update` verwenden. Der Updater selbst stammt aus dem installierten Release-Archiv; bei einem Vertrauensschlüsselwechsel das neue Archiv manuell beziehen.
+
 ## Engine als Rust-Bibliothek verwenden
 
 Die Bibliothek wird nicht auf crates.io veröffentlicht. Ein Rust-Projekt kann sie direkt an einen veröffentlichten Git-Tag binden:
@@ -61,3 +79,9 @@ sand-engine = { git = "https://github.com/ralphschuler/sand-engine.git", tag = "
 3. Ein Tag wie `v0.14.0` auf dem freigegebenen `main`-Commit stößt den Release an. Der Tag muss exakt zur Host-Version passen. GitHub veröffentlicht erst, wenn alle Ziele gebaut, paketiert und die Checksummen geprüft wurden.
 
 Die Paketprüfung startet den entpackten Host, validiert eine JSON-Testmod und rendert offline ein Bild. ARMv7 läuft dabei in QEMU; eine echte Raspberry-Pi-GPU oder Touch-Hardware wird in der CI nicht getestet.
+
+### Signierte Updates für Maintainer
+
+Das normale Release funktioniert auch ohne Update-Schlüssel. Damit installierte Updater neue Hosts akzeptieren, benötigt der Workflow die Repository-Variable `SAND_ENGINE_UPDATE_PUBKEY_HEX` (32 Byte roher Ed25519-Public-Key, 64 kleingeschriebene Hexzeichen) und das GitHub-Environment `sand-engine-release` mit `SAND_ENGINE_UPDATE_PRIVATE_KEY_PEM` als geschütztem Secret (PKCS#8-PEM, Ed25519). Das Environment für Release-Tags beschränken. Die öffentliche Hälfte wird beim Bauen fest eingebettet; der private Schlüssel ist nur im Signaturschritt des Release-Jobs verfügbar. Bei einer gesetzten Variable, aber fehlendem oder falschem Secret, scheitert der Release vor Veröffentlichung.
+
+Die CI signiert ein Manifest mit Version, Produktkennung, Zielplattform, Größe und SHA-256 für jedes Update-Programm. Der Updater akzeptiert nur neuere stabile Releases aus diesem Repository, prüft die Signatur vor dem Download und die Binärdatei vor dem Austausch. Normale Downloads und die Rust-Bibliothek benötigen keinen Schlüssel. Bei einem Schlüsselwechsel müssen Nutzer aus dem neuen Archiv starten; alte Updater vertrauen dem neuen Schlüssel nicht automatisch.
