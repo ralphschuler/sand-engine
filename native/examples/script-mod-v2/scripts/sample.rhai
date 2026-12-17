@@ -11,6 +11,6 @@ fn clock(event) {
 fn clicked(event) {
     #{
         "sample:last_action": "Selected: " + event.input.label,
-        "sample:sky": "#452949"
+        "sample:sky": event.settings.eveningColor
     }
 }

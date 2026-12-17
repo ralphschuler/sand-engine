@@ -1,6 +1,7 @@
 {
   "version": 2,
   "id": "sample",
+  "settings": "settings.json",
   "events": {
     "clock.changed": { "file": "scripts/sample.rhai", "function": "clock" },
     "menu.action": { "file": "scripts/sample.rhai", "function": "clicked" }

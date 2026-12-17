@@ -61,3 +61,5 @@ JSON-defined buttons. The window sends UTC Unix seconds once per second as
 `clock.changed`; the sample animates a disc to demonstrate event handling,
 not astronomical accuracy. The preview also checks the active manifest, scene and declared scripts in the background. Two stable observations are required before trying a reload. R forces a reload; invalid candidates leave the prior scene active. This preview does not load
 the previous v1 world, saves, climate or menus.
+
+A mod can point to a separate relative JSON `settings` file from `mod.json`. Its values arrive as `event.settings` and are reloaded with the package. Rhai does not open that file itself.

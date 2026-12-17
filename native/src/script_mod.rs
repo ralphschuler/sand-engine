@@ -21,6 +21,7 @@ struct Manifest {
     version: u8,
     id: String,
     events: BTreeMap<String, Handler>,
+    settings: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -45,6 +46,7 @@ pub struct ScriptMod {
     id: String,
     engine: Engine,
     events: BTreeMap<String, Binding>,
+    settings: Value,
 }
 
 fn invalid(message: impl Into<String>) -> io::Error {
@@ -93,6 +95,19 @@ pub(crate) fn read_scoped(root: &Path, relative: &Path, limit: usize) -> io::Res
         return Err(invalid("mod file exceeds byte limit"));
     }
     Ok(bytes)
+}
+
+fn settings_file(root: &Path, path: &str) -> io::Result<Vec<u8>> {
+    let relative = Path::new(path);
+    if relative.extension().and_then(|ext| ext.to_str()) != Some("json")
+        || path.contains(['\\', ':'])
+        || relative == Path::new("mod.json")
+    {
+        return Err(invalid(
+            "mod.json settings must name a separate relative JSON file",
+        ));
+    }
+    read_scoped(root, relative, MAX_EVENT_BYTES).map_err(|e| scoped_error(path, e))
 }
 
 fn scoped_error(name: &str, err: impl std::fmt::Display) -> io::Error {
@@ -153,6 +168,19 @@ impl ScriptMod {
                 "mod.json: invalid mod version, ID or handler count",
             ));
         }
+        let settings = if let Some(path) = manifest.settings.as_deref() {
+            let value: Value = serde_json::from_slice(&settings_file(&root, path)?)
+                .map_err(|e| scoped_error(path, e))?;
+            if !value.is_object() || !shape(&value, 0) {
+                return Err(scoped_error(
+                    path,
+                    "settings must be an object within structural limits",
+                ));
+            }
+            value
+        } else {
+            json!({})
+        };
         let engine = sandbox();
         let mut events = BTreeMap::new();
         let mut compiled = BTreeMap::<String, AST>::new();
@@ -203,6 +231,7 @@ impl ScriptMod {
             id: manifest.id,
             engine,
             events,
+            settings,
         })
     }
 
@@ -214,6 +243,10 @@ impl ScriptMod {
             serde_json::from_slice(&raw).map_err(|e| scoped_error("mod.json", e))?;
         if manifest.events.len() > MAX_HANDLERS {
             return Err(invalid("mod.json: too many handlers"));
+        }
+        if let Some(path) = manifest.settings.as_deref() {
+            path.hash(writer);
+            settings_file(root, path)?.hash(writer);
         }
         let paths: BTreeSet<_> = manifest
             .events
@@ -262,8 +295,10 @@ impl ScriptMod {
         if !shape(&input, 0) || serde_json::to_vec(&input)?.len() > MAX_EVENT_BYTES {
             return Err(invalid("script event exceeds structural limits"));
         }
-        let data = rhai::serde::to_dynamic(json!({ "name": event, "input": input }))
-            .map_err(|e| scoped_error(event, e))?;
+        let data = rhai::serde::to_dynamic(
+            json!({ "name": event, "input": input, "settings": &self.settings }),
+        )
+        .map_err(|e| scoped_error(event, e))?;
         let value = self
             .engine
             .call_fn_with_options::<Dynamic>(

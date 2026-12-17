@@ -133,3 +133,41 @@ fn cli_runs_mod_and_keeps_caller_in_control_of_state() {
     );
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
 }
+
+#[test]
+fn editable_json_settings_are_injected_and_watched_without_script_file_access() {
+    let dir = setup(
+        r#"
+      fn change(event) { #{ "testmod:caption": event.settings.label } }
+      fn clock(event) { #{} }
+    "#,
+    );
+    let path = dir.path().join("mod.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    manifest["settings"] = json!("settings.json");
+    fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    fs::write(dir.path().join("settings.json"), r#"{"label":"Erkner"}"#).unwrap();
+    let mut m = ScriptMod::load(dir.path()).unwrap();
+    assert_eq!(
+        m.dispatch("menu.action", json!({})).unwrap()[0].value,
+        json!("Erkner")
+    );
+    fs::write(
+        dir.path().join("settings.json"),
+        r#"{"label":"local preview"}"#,
+    )
+    .unwrap();
+    m.try_reload(dir.path()).unwrap();
+    assert_eq!(
+        m.dispatch("menu.action", json!({})).unwrap()[0].value,
+        json!("local preview")
+    );
+    manifest["settings"] = json!("../settings.json");
+    fs::write(path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    assert!(m.try_reload(dir.path()).is_err());
+    assert_eq!(
+        m.dispatch("menu.action", json!({})).unwrap()[0].value,
+        json!("local preview")
+    );
+}
