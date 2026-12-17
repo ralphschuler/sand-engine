@@ -93,6 +93,7 @@ impl CoreWorld {
         let catalog = MaterialCatalogV2::from_json("Core materials.json", &materials)?;
         let contact_events: BTreeSet<String> = catalog
             .contact_script_events()
+            .chain(catalog.observer_events())
             .map(str::to_owned)
             .collect();
         let contact_scripts = if contact_events.is_empty() {
@@ -177,7 +178,7 @@ impl CoreWorld {
             let scripts = &candidate.program;
             let outcome_key = format!("{}:outcome", scripts.id());
             let pixel_key = format!("{}:pixel", scripts.id());
-            self.world.step_physics_with_contact_scripts(|event, input| {
+            self.world.step_with_events(|event, input| {
                 let writes = scripts.dispatch(event, input).ok()?;
                 let [write] = writes.as_slice() else {
                     return None;
@@ -189,6 +190,10 @@ impl CoreWorld {
                 } else {
                     None
                 }
+            }, |event, input| {
+                let writes = scripts.dispatch(event, input).ok()?;
+                let [write] = writes.as_slice() else { return None };
+                (write.key == pixel_key).then(|| write.value.clone())
             });
         } else {
             self.world.step_physics();

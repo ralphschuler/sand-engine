@@ -42,9 +42,30 @@ pub enum Behavior {
     Gas,
 }
 
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Observers {
+    moved: Option<String>,
+    temperature_changed: Option<String>,
+}
+
+impl Observers {
+    fn names(&self) -> impl Iterator<Item = &str> {
+        self.moved.as_deref().into_iter().chain(self.temperature_changed.as_deref())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Paint {
+    color: [u8; 3],
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ElementV2 {
+    #[serde(default)]
+    observe: Observers,
     pub behavior: Behavior,
     pub appearance: Option<AppearanceV2>,
     pub physics: PhysicsV2,
@@ -330,6 +351,13 @@ impl MaterialCatalogV2 {
                         "elements.{id}: invalid identifier, physics or field binding"
                     )));
                 }
+                for event in element.observe.names() {
+                    if event.len() > 120 || event.starts_with("contact.") || !event.contains('.')
+                        || !event.split('.').all(|part| name_ok(&format!("event:{part}")))
+                    {
+                        return Err(bad(format!("elements.{id}.observe: invalid event {event}")));
+                    }
+                }
                 if let Some(a) = &element.appearance {
                     if !a.color_range.iter().all(|s| {
                         s.len() == 7
@@ -461,6 +489,10 @@ impl MaterialCatalogV2 {
         self.package.tick_seconds
     }
 
+    pub fn observer_events(&self) -> impl Iterator<Item = &str> {
+        self.package.elements.values().flat_map(|e| e.observe.names())
+    }
+
     pub fn contact_script_events(&self) -> impl Iterator<Item = &str> + '_ {
         self.package.reactions.iter().filter_map(|rule| rule.script_event.as_deref())
     }
@@ -471,6 +503,7 @@ impl MaterialCatalogV2 {
 }
 
 struct CellState {
+    previous: Option<Box<(Point, f64)>>,
     element: usize,
     /// Only non-default values take per-cell space.
     overrides: Option<Box<FieldMap>>,
@@ -504,6 +537,7 @@ pub struct MaterialWorld {
     rules: Vec<Rule>,
     pairs: BTreeMap<(usize, usize), Vec<usize>>,
     exposure: BTreeMap<Contact, u64>,
+    observer_cursor: Option<Point>,
     script_cursor: Option<Contact>,
     tick_seconds: f64,
     size: Point,
@@ -548,6 +582,7 @@ impl MaterialWorld {
             rules: reactions,
             pairs,
             exposure: BTreeMap::new(),
+            observer_cursor: None,
             script_cursor: None,
             tick_seconds,
             size: (width, height),
@@ -566,6 +601,7 @@ impl MaterialWorld {
         self.cells.insert(
             (x, y),
             CellState {
+                previous: None,
                 element: self.ids[id],
                 overrides: None,
                 pixel: None,
@@ -719,8 +755,61 @@ impl MaterialWorld {
         &mut self,
         mut choose: impl FnMut(&str, Value) -> Option<Value>,
     ) {
+        self.step_with_events(&mut choose, |_, _| None);
+    }
+
+    /// Observers run after all native changes. Only a local RGB proposal is legal.
+    pub fn step_with_events(
+        &mut self,
+        mut choose: impl FnMut(&str, Value) -> Option<Value>,
+        mut observe: impl FnMut(&str, Value) -> Option<Value>,
+    ) {
+        let enabled = self.elements.iter().any(|(_, e)| e.observe.names().next().is_some());
+        if enabled {
+            for (&p, cell) in &mut self.cells {
+                if self.elements[cell.element].1.observe.names().next().is_some() {
+                    let temperature = self.thermal.temperature_c(p.0, p.1).unwrap();
+                    **cell.previous.get_or_insert_with(Default::default) = (p, temperature);
+                }
+            }
+        }
         self.advance_motion();
         self.step_contacts(Some(&mut choose));
+        if !enabled {
+            return;
+        }
+
+        // Rotate across occupied positions. Reserve both events for each selected cell.
+        use std::ops::Bound::{Excluded, Unbounded};
+        let start = self.observer_cursor;
+        let mut paints = Vec::new();
+        let mut budget = 16;
+        let tail = self.cells.range((start.map_or(Unbounded, Excluded), Unbounded));
+        for (&p, cell) in tail.chain(self.cells.iter().take_while(|(p, _)| Some(**p) <= start)) {
+            let Some(&(from, previous)) = cell.previous.as_deref() else { continue };
+            let hooks = &self.elements[cell.element].1.observe;
+            let changed = self.thermal.temperature_c(p.0, p.1) != Some(previous);
+            for (trigger, event) in [
+                ("moved", hooks.moved.as_deref().filter(|_| from != p)),
+                ("temperatureChanged", hooks.temperature_changed.as_deref().filter(|_| changed)),
+            ] {
+                let Some(event) = event else { continue };
+                budget -= 1;
+                self.observer_cursor = Some(p);
+                let input = json!({"trigger":trigger,"from":from,"previousC":previous,
+                    "cell":self.contact_snapshot(p)});
+                if let Some(paint) = observe(event, input)
+                    .and_then(|v| serde_json::from_value::<Paint>(v).ok())
+                {
+                    paints.push((p, paint.color));
+                }
+            }
+            if budget < 2 { break; }
+        }
+        for (p, color) in paints {
+            let cell = self.cells.get_mut(&p).unwrap();
+            cell.pixel.get_or_insert_with(Default::default).color = Some(color);
+        }
     }
 
     fn advance_motion(&mut self) {
@@ -1030,6 +1119,7 @@ impl MaterialWorld {
                 let cell = self.cells.get_mut(&p).expect("existing reaction target");
                 if cell.element != element {
                     self.thermal.replace_material(p, id);
+                    cell.previous = None;
                     cell.element = element;
                     cell.pixel = None;
                     cell.stop_motion();
