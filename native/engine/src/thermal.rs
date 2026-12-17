@@ -237,6 +237,22 @@ impl ThermalWorld {
         Ok(())
     }
 
+    pub(crate) fn swap_occupied(&mut self, from: Point, to: Point) {
+        let a = self.cells.remove(&from).expect("checked origin");
+        let b = self.cells.remove(&to).expect("checked destination");
+        self.cells.insert(from, b);
+        self.cells.insert(to, a);
+        let a_lights = self.emitters.remove(&from);
+        let b_lights = self.emitters.remove(&to);
+        if a_lights {
+            self.emitters.insert(to);
+        }
+        if b_lights {
+            self.emitters.insert(from);
+        }
+        self.active.extend([from, to]);
+    }
+
     pub(crate) fn replace_material(&mut self, pos: Point, id: &str) {
         let idx = self.ids[id];
         self.cells
