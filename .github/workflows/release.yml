@@ -127,6 +127,21 @@ jobs:
             --binary "$binary" --release "$LABEL" --target "$PLATFORM" \
             --expected-version "$VERSION" --out packages/downloads "${args[@]}"
 
+      - name: Build and verify macOS disk image
+        if: runner.os == 'macOS'
+        env:
+          TARGET: ${{ matrix.target }}
+          PLATFORM: ${{ matrix.name }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          LABEL: ${{ needs.plan.outputs.label }}
+          PYTHONDONTWRITEBYTECODE: '1'
+        shell: bash
+        run: |
+          python3 .github/release/package_macos.py \
+            --binary "native/target/$TARGET/release/sand-host" \
+            --release "$LABEL" --target "$PLATFORM" --expected-version "$VERSION" \
+            --out packages/downloads
+
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: sand-engine-${{ matrix.name }}
@@ -165,17 +180,26 @@ jobs:
           test "${#platforms[@]}" -gt 0
           shopt -s nullglob
           outputs=(*)
-          test "${#outputs[@]}" -eq "$((2 * ${#platforms[@]}))"
-          for platform in "${platforms[@]}"; do
-            extension=tar.gz
-            if [[ "$platform" == windows-* ]]; then extension=zip; fi
-            archive="sand-engine-$LABEL-$platform.$extension"
+          expected=0
+          check_archive() {
+            local archive="$1" hash file
             test -s "$archive"
             test -s "$archive.sha256"
             read -r hash file < "$archive.sha256"
             [[ "$hash" =~ ^[0-9a-f]{64}$ && "$file" == "$archive" ]]
-            printf '%s  %s\n' "$hash" "$archive" | sha256sum --strict --check -
+            printf '%s  %s\\n' "$hash" "$archive" | sha256sum --strict --check -
+          }
+          for platform in "${platforms[@]}"; do
+            extension=tar.gz
+            if [[ "$platform" == windows-* ]]; then extension=zip; fi
+            check_archive "sand-engine-$LABEL-$platform.$extension"
+            expected=$((expected + 2))
+            if [[ "$platform" == macos-* ]]; then
+              check_archive "sand-engine-$LABEL-$platform.dmg"
+              expected=$((expected + 2))
+            fi
           done
+          test "${#outputs[@]}" -eq "$expected"
 
       - name: Sign stable update feed when configured
         if: vars.SAND_ENGINE_UPDATE_PUBKEY_HEX != ''
