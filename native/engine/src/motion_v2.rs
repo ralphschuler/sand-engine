@@ -42,7 +42,7 @@ pub(crate) fn slip_rate(particle: Particle, support: Option<Particle>) -> f64 {
 
 /// Optional velocity model. The absence of this section in JSON preserves
 /// the original one-cell-per-tick cellular rules.
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct MotionSettings {
     gravity_m_per_s2: f64,

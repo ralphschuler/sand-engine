@@ -741,8 +741,17 @@ impl MaterialWorld {
             } else {
                 motion_v2::direction(p, self.ambient_density)
             };
-            if steps != 0 {
-                candidates.push((pos, steps.signum(), steps.unsigned_abs()));
+            let dy = if steps != 0 {
+                steps.signum()
+            } else if cell.kinematics.velocity_y_m_per_s > 0.0 {
+                1
+            } else if cell.kinematics.velocity_y_m_per_s < 0.0 {
+                -1
+            } else {
+                0
+            };
+            if dy != 0 {
+                candidates.push((pos, dy, steps.unsigned_abs()));
             }
         }
         candidates.sort_unstable_by_key(|&(p, dy, _)| {
@@ -759,7 +768,8 @@ impl MaterialWorld {
             }
             // Every counted substep tries the adjacent cell. Fast particles
             // cannot teleport across a wall; slips end this traversal.
-            for _ in 0..steps {
+            // A subcell attempt still checks for an immediate support contact.
+            for _ in 0..steps.max(1) {
                 let Some(p) = self.particle(src) else {
                     break;
                 };
@@ -767,6 +777,9 @@ impl MaterialWorld {
                 let mut destination =
                     vertical.filter(|&pos| self.eligible_motion(pos, p, dy, &moved));
                 let slipped = destination.is_none();
+                if steps == 0 && !slipped {
+                    break;
+                }
                 if slipped {
                     if settings.is_some() {
                         self.cells.get_mut(&src).expect("candidate exists").stop_motion();
@@ -897,9 +910,9 @@ impl MaterialWorld {
         if patch.is_empty() {
             return;
         }
-        let old_phase = self.particle(p).expect("existing reaction target").behavior;
+        let previous = self.particle(p).expect("existing reaction target");
         let cell = self.cells.get_mut(&p).expect("existing reaction target");
-        if patch.phase.is_some_and(|phase| phase != old_phase) {
+        if patch.phase.is_some_and(|phase| phase != previous.behavior) {
             cell.stop_motion();
             cell.slip_credit = 0.0;
         }
@@ -907,7 +920,7 @@ impl MaterialWorld {
         motion.phase = patch.phase.or(motion.phase);
         motion.density_kg_per_m3 = patch.density_kg_per_m3.or(motion.density_kg_per_m3);
         motion.friction = patch.friction.or(motion.friction);
-        if let Some(density) = patch.density_kg_per_m3 {
+        if let Some(density) = patch.density_kg_per_m3.filter(|&d| d != previous.density) {
             self.thermal.set_mass_kg(p, density * self.cell_volume_m3);
         }
     }

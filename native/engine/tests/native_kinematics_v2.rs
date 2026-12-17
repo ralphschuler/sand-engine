@@ -88,6 +88,7 @@ fn inertial_motion_accumulates_subcell_distance_and_stops_at_a_wall() {
     }
     assert_eq!(w.material(3, 5), Some("test:grain"), "cannot pass through a wall");
     assert_eq!(w.material(3, 6), Some("test:rock"));
+    assert_eq!(w.vertical_velocity_m_per_s(3, 5), Some(0.0), "subcell attempts cannot build velocity through solid support");
     assert_eq!(w.field(3, 5, "core:temperatureC"), Some(json!(42.0)));
 }
 
