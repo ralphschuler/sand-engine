@@ -135,3 +135,21 @@ Auflösung ist zellbasiert, ohne Druckfeld, vollständige Impulsübertragung
 oder GPU-Solver. Der Motion-Pass ruft keine Skripte auf; dessen Kosten
 sind dennoch nicht automatisch geringer als beim alten Modell.
 Framerate oder Hardwarebeschleunigung sind damit nicht nachgewiesen.
+
+## Experimentelles elektrisches Netzwerk
+
+`ElectricalNetwork` modelliert endliche Kondensatoren und passive Widerstände
+mit Ladung in Coulomb, Spannung in Volt und Energie in Joule. `connect_breakdown`
+aktiviert eine Verbindung bei ausreichender Spannungsdifferenz für den aktuellen
+Tick. Die Energiedifferenz wird als kumulierte Wärme erfasst. Die gemeinsame
+Zeitschrittbegrenzung verhindert Überschwingen, verlangsamt aber alle Verbindungen,
+wenn ein einzelner Widerstand sehr klein ist. Das ist eine Spielnäherung.
+
+Das Netzwerk ist noch nicht mit Materialzellen, räumlichen elektrischen Feldern,
+Wärme, Plasma, Wolken, Vulkan oder Wetter verbunden. Wärme wird bilanziert,
+aber noch keiner Zelle zugeführt. Die Schwellenspannung ist kein räumliches
+Durchschlagsfeld. Ohne diese Kopplungen entsteht noch kein Blitz.
+
+```sh
+cargo test --locked -p sand-engine --test electricity
+```
