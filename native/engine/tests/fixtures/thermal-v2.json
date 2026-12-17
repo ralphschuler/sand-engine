@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "ambientC": 20,
+  "tickSeconds": 0.1,
+  "cellVolumeM3": 0.000001,
+  "materials": {
+    "demo:ember": {
+      "densityKgPerM3": 900, "specificHeatJPerKgK": 710,
+      "conductivityWPerMK": 0.15,
+      "radiation": { "minTemperatureC": 150, "rangeCells": 8, "powerW": 7.0 }
+    },
+    "demo:probe": {
+      "densityKgPerM3": 450, "specificHeatJPerKgK": 1500,
+      "conductivityWPerMK": 0.12
+    },
+    "demo:stone": {
+      "densityKgPerM3": 2400, "specificHeatJPerKgK": 850,
+      "conductivityWPerMK": 1.1, "blocksRadiation": true
+    }
+  }
+}

@@ -10,3 +10,11 @@ pub use grid::{Catalog, Grid};
 pub use linker::{link_packages, LinkedCatalog};
 pub use physics::{random_index, ParticleField};
 pub use types::{element, material, valid_name, validate_catalog, Cell, Material, Motion, Rule};
+
+mod thermal;
+pub use thermal::{ThermalCatalog, ThermalWorld};
+
+mod material_v2;
+pub use material_v2::{
+    AppearanceV2, Behavior, ElementV2, MaterialCatalogV2, MaterialWorld, PhysicsV2,
+};
