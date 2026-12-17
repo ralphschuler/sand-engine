@@ -16,13 +16,13 @@ pub(crate) struct Module {
     stage: Option<Stage>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Stage {
     stamps: Vec<Stamp>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct Stamp {
     material: u8,
