@@ -41,7 +41,12 @@ fn main() {
         println!("sand-host {}", env!("CARGO_PKG_VERSION"));
         return;
     }
-    let outcome = if first.as_deref().is_some_and(|arg| arg == "--mod-event") {
+    let outcome = if first.as_deref().is_some_and(|arg| arg == "--mod-window") {
+        match (args.next(), args.next()) {
+            (Some(root), None) => sand_host::script_scene::window(Path::new(&root)),
+            _ => Err("usage: sand-host --mod-window MOD_DIR".into()),
+        }
+    } else if first.as_deref().is_some_and(|arg| arg == "--mod-event") {
         run_mod_event(args).map_err(|error| -> Box<dyn std::error::Error> { Box::new(error) })
     } else {
         sand_host::run()

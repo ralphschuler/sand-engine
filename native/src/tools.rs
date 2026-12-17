@@ -575,7 +575,7 @@ impl Controls {
         }
     }
 }
-fn label(img: &mut [u32], w: usize, left: usize, top: usize, text: &str, color: u32, scale: usize) {
+pub(crate) fn label(img: &mut [u32], w: usize, left: usize, top: usize, text: &str, color: u32, scale: usize) {
     const FONT: [u16; 26] = [
         0o25755, 0o65656, 0o34443, 0o65556, 0o74647, 0o74644, 0o34553, 0o55755, 0o72227, 0o11152,
         0o55655, 0o44447, 0o57755, 0o57555, 0o25552, 0o65644, 0o25573, 0o65655, 0o34216, 0o72222,

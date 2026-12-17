@@ -70,7 +70,7 @@ fn function_name(s: &str) -> bool {
         && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
 }
 
-fn read_scoped(root: &Path, relative: &Path, limit: usize) -> io::Result<Vec<u8>> {
+pub(crate) fn read_scoped(root: &Path, relative: &Path, limit: usize) -> io::Result<Vec<u8>> {
     let mut at = root.to_path_buf();
     for component in relative.components() {
         let Component::Normal(part) = component else {
@@ -204,6 +204,10 @@ impl ScriptMod {
             engine,
             events,
         })
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
     }
 
     /// The caller can keep using this instance if candidate validation fails.

@@ -963,3 +963,5 @@ mod live_reload_contract {
 }
 
 pub mod script_mod;
+
+pub mod script_scene;
