@@ -29,3 +29,62 @@ Die Bibliothek unterstützt namensbasierte Paketverlinkung und die Prüfung eine
 In an ordinary window with an installed mod, the host watches the active `core/`, `modules/`, `mod.json` and selected profile. Save JSON as usual. Two unchanged scans are required (normally about one second in total); the host validates the complete change on a worker thread and applies it at a tick boundary. A partial write or invalid rule logs an error and leaves the previous working mod active. No scripts, assets outside those directories, saved state or other profiles are watched.
 
 Color, menu and compatible material additions keep the active grid. Changes to existing material physics, terrain/seed, or the active material-lab setup rebuild the temporary world. Changed compatible reaction rules reset accumulated contact time. Existing model time is preserved unless the session's configured time changes. The watcher is off for startup without a mod, headless/benchmark/legacy modes and any run configured with a persistent world snapshot. Use `--no-reload` to opt out of reloading. An offline run never enables live weather on reload.
+
+## Script mods v2: headless preview
+
+A mod can map event names to its own Rhai handlers in [`mod.json`](examples/script-mod-v2/mod.json).
+The host only reads declared scripts under `scripts/`, rejects symlinks,
+and supplies an event name and JSON input. A handler returns a map of
+proposed changes in its own namespace. It cannot change engine state or
+call OS functions directly. The preview prints these proposals without
+writing state, rendering a window or doing network I/O.
+
+```sh
+cargo run --manifest-path native/Cargo.toml --locked --bin sand-host -- \
+  --mod-event native/examples/script-mod-v2 menu.action '{"label":"Sand"}'
+```
+
+With a stateful host integration, only the caller may decide which proposals
+to apply. `ScriptMod::try_reload` builds an entire candidate before swapping
+and rejects mod identity changes. A syntax or path error retains the active
+package. A runtime error creates no proposals. Compilation/execution,
+collection and input/output limits bound this interface; neither module
+imports nor system time are available. Current PR keeps these headless checks separate from the existing v1 graphical host.
+
+For the opt-in v2 preview window:
+```sh
+cargo run --manifest-path native/Cargo.toml --locked --bin sand-host -- \
+  --mod-window native/examples/script-mod-v2
+```
+`scene.json` maps mod keys to typed scene parameters. Mouse and touch activate
+JSON-defined buttons. The window sends UTC Unix seconds once per second as
+`clock.changed`; the sample animates a disc to demonstrate event handling,
+not astronomical accuracy. The preview also checks the active manifest, scene and declared scripts in the background. Two stable observations are required before trying a reload. R forces a reload; invalid candidates leave the prior scene active. This preview does not load
+the previous v1 world, saves, climate or menus.
+
+A mod can point to a separate relative JSON `settings` file from `mod.json`. Its values arrive as `event.settings` and are reloaded with the package. Rhai does not open that file itself.
+
+### Combine a UI-free Core with a lighting mod
+
+```sh
+cargo run --manifest-path native/Cargo.toml --locked --bin sand-host -- \
+  --mod-window native/examples/script-mod-v2 --core native/examples/core-materials-v2
+```
+
+The Core folder contains only `materials.json`: density, friction, heat,
+optics, custom cell fields and contact rules. The scene mod owns `world.json`
+(initial cells), the camera-sized scene, settings and Rhai handlers. Its UI
+knows no material rules. Rust determines gravity, buoyancy, lateral slip,
+heat, contact reactions, emissive lighting and line-of-sight shadows. In the
+example, EVENING changes the ambient lighting through a mod-owned binding;
+the lantern continues to light adjacent cells and the wall still casts a
+shadow. The example's clock animation is only a demonstration, not ephemeris.
+
+The v2 cellular solver is bounded and deterministic at a fixed timestep.
+Effective density and a uniform cell volume determine mass; buoyancy uses
+the configured ambient density. Granules can displace lighter fluids and
+friction reduces lateral slip. This is not a continuous gas/rigid-body
+solver; there is no pressure, spectral reflection, or full fluid turbulence.
+The v1 window and existing save files are unaffected. Hot reload in this
+preview applies to the scene mod and its scripts/settings, not the live core
+material grid.

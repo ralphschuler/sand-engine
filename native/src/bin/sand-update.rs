@@ -10,6 +10,10 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command, Stdio};
 
+#[cfg(target_os = "macos")]
+#[path = "sand-update/macos_app.rs"]
+mod macos_app;
+
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const PRODUCT: &str = "ralphschuler/sand-engine";
 const BASE: &str = "https://github.com/ralphschuler/sand-engine/releases";
@@ -120,8 +124,17 @@ fn read_version(path: &Path) -> Result<Version> {
 }
 
 fn fetch(url: &str, limit: usize, seconds: u8) -> Result<Vec<u8>> {
+    bounded_download(
+        if cfg!(windows) { "curl.exe" } else { "curl" },
+        url,
+        limit,
+        seconds,
+    )
+}
+
+fn bounded_download(curl: &str, url: &str, limit: usize, seconds: u8) -> Result<Vec<u8>> {
     // -q ignores user curlrc (which could alter headers, output or TLS options).
-    let mut child = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" })
+    let mut child = Command::new(curl)
         .args([
             "-q",
             "--fail",
@@ -271,6 +284,25 @@ fn auto_launch(host: &Path, args: impl Iterator<Item = OsString>) -> Result<()> 
 fn run() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     let mode = args.next();
+    #[cfg(target_os = "macos")]
+    {
+        if macos_app::inside_bundle(&std::env::current_exe()?) {
+            return match mode.as_deref().and_then(OsStr::to_str) {
+                Some("--mac-app-run") => {
+                    let mod_home = args.next().ok_or("Missing path to the JSON mod")?;
+                    if args.next().is_some() {
+                        return Err("The app launcher accepts exactly one JSON mod folder".into());
+                    }
+                    macos_app::run(&host_path()?, Path::new(&mod_home))
+                }
+                Some("--help" | "-h") => {
+                    println!("Sand Engine App host updater; use the app's signed update checkbox");
+                    Ok(())
+                }
+                _ => Err("Refusing to replace anything inside Sand Engine.app".into()),
+            };
+        }
+    }
     match mode.as_deref().and_then(OsStr::to_str) {
         Some("--auto") => {
             if args.next().is_some_and(|sep| sep != "--") {
