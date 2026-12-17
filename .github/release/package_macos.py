@@ -67,7 +67,7 @@ def build_app(root, binary, arch, version):
     run("plutil", "-lint", contents / "Info.plist")
 
     demo = resource / "DemoMod"
-    shutil.copytree(REPO / "native/testdata/reference-home/core", demo / "core")
+    shutil.copytree(REPO / "packages/app/testdata/reference-home/core", demo / "core")
     (demo / "mod.json").write_text(json.dumps({
         "schema_version": 1, "id": "sand-engine-demo",
         "title": "Sand Engine Demo", "mod_version": "1.0.0",

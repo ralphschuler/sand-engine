@@ -1,0 +1,1 @@
+{"version":1,"id":"sandclock.weather","capability":"open_meteo","requires":["sandclock.world"],"enabled":false}

@@ -1,0 +1,6 @@
+*.sc10
+*.sc9
+*.prev
+.DS_Store
+state/
+cache/

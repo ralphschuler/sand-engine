@@ -21,7 +21,7 @@ Noch nicht monolithfrei: `lib.rs` bündelt weiterhin Start, Laufzeit und Diagnos
 Die Headless-Ausführung (Sampling, Datei-/Pipe-Ausgabe und Benchmark-Bericht) liegt außerdem in `headless.rs`. Sie nutzt dasselbe `runtime.rs` wie das Fenster. `lib.rs` setzt Optionen und Host-Dienste zusammen und enthält die verbleibende Fensteranbindung.
 
 ## Produktgrenze 0.13
-`engine/` ist eine eigenständig testbare Rust-Bibliothek. Physik, Materialschema, Datenverlinkung und Kachel-Updates liegen dort. `sandclock` bindet das bereits vorhandene Raster ohne Kopie ein. Uhr, Wetter, Flora/Fauna, generierte Welt, Menüs, Rendering und UI bleiben auf Anwendungsseite. Es gibt keinen zweiten, abweichenden Zellalgorithmus. Siehe [Engine-API und unabhängiges JSON-Beispiel](engine/README.md).
+`packages/engine/` ist eine eigenständig testbare Rust-Bibliothek. Physik, Materialschema, Datenverlinkung und Kachel-Updates liegen dort. `sandclock` bindet das bereits vorhandene Raster ohne Kopie ein. Uhr, Wetter, Flora/Fauna, generierte Welt, Menüs, Rendering und UI bleiben auf Anwendungsseite. Es gibt keinen zweiten, abweichenden Zellalgorithmus. Siehe [Engine-API und unabhängiges JSON-Beispiel](../engine/README.md).
 
 ## Live reload
 `package_source.rs` beschränkt die Revision auf den aktiven Mod und das eine Profil. `reload.rs` prüft Kandidaten auf einem Worker und liefert sie über eine kleine Queue. Das Fenster übernimmt erst eine validierte Konfiguration zwischen zwei Ticks; der Physikkern kennt keine Dateisystem- oder Reload-Logik.

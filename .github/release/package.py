@@ -102,7 +102,7 @@ def smoke(archive, member, runner, expected_version):
         if not 0 <= minute <= 1439:
             raise SystemExit(f"Invalid local minute: {minute}")
         config = command + [
-            "--home", str(REPO / "native/testdata/reference-home"), "--offline"
+            "--home", str(REPO / "packages/app/testdata/reference-home"), "--offline"
         ]
         check = subprocess.run(config + ["--check"], check=True, capture_output=True, timeout=30)
         if b"OK " not in check.stderr:

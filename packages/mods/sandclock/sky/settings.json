@@ -1,0 +1,27 @@
+{
+  "latitude": 52.417,
+  "longitude": 13.754,
+  "width": 1280,
+  "horizon": 345,
+  "verticalPixels": 300,
+  "nightRgb": [
+    7,
+    15,
+    34
+  ],
+  "twilightRgb": [
+    126,
+    63,
+    90
+  ],
+  "dayRgb": [
+    94,
+    154,
+    201
+  ],
+  "nightAmbient": 28,
+  "dayAmbient": 255,
+  "discColor": "#FFEFA8",
+  "discRadius": 42,
+  "moonCutoutAreaRatio": 0.8333333333333334
+}

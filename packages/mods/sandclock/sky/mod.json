@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "sandclock-sky",
+  "settings": "settings.json",
+  "events": {
+    "runtime.update": {
+      "file": "scripts/sky.rhai",
+      "function": "update"
+    }
+  },
+  "capabilities": [
+    "time.read"
+  ]
+}

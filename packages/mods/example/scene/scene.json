@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "width": 640,
+  "height": 320,
+  "background": {
+    "field": "example:background",
+    "default": "#26334D"
+  },
+  "ambient": 190
+}

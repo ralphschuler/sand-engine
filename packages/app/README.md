@@ -2,13 +2,15 @@
 
 `sand-host` ist ein generischer Runner für JSON-Mods; nicht Teil der Physikbibliothek. Er bindet das bereits vorhandene Raster ohne Kopie an `sand-engine` an. App-Tests benutzen eingefrorene Daten unter `testdata/`; im laufenden Host wird kein Spielinhalt daraus geladen.
 
+Alle folgenden Befehle laufen vom Repo-Hauptordner aus.
+
 ```sh
-cargo build --locked --release --bin sand-host
+cargo build --locked --release -p sand-host --bin sand-host
 ./target/release/sand-host --home /path/to/sandclock-mod --offline --check
 ./target/release/sand-host --home /path/to/sandclock-mod --profile materialwerkstatt --material-lab --offline
 ```
 
-Ohne JSON startet ein leerer schwarzer Bildschirm. Standalone-Engine und Offline-Beispiel: [engine/README.md](engine/README.md). Downloads für macOS, Windows, Linux und Raspberry Pi: [Installation](../INSTALL.md). Der Mac-Host nutzt optional Metal. Linux-Fenster benötigen X11/XWayland, GPU-Beschleunigung braucht EGL/GLES2. Windows verwendet die CPU-Darstellung.
+Ohne JSON startet ein leerer schwarzer Bildschirm. Standalone-Engine und Offline-Beispiel: [Engine-API](../engine/README.md). Downloads für macOS, Windows, Linux und Raspberry Pi: [Installation](../../INSTALL.md). Der Mac-Host nutzt optional Metal. Linux-Fenster benötigen X11/XWayland, GPU-Beschleunigung braucht EGL/GLES2. Windows verwendet die CPU-Darstellung.
 
 ## Mod-Struktur
 
@@ -40,21 +42,20 @@ call OS functions directly. The preview prints these proposals without
 writing state, rendering a window or doing network I/O.
 
 ```sh
-cargo run --manifest-path native/Cargo.toml --locked --bin sand-host -- \
-  --mod-event native/examples/script-mod-v2 menu.action '{"label":"Sand"}'
+cargo run --locked -p sand-host --bin sand-host -- \
+  --mod-event packages/app/examples/script-mod-v2 menu.action '{"label":"Sand"}'
 ```
 
 With a stateful host integration, only the caller may decide which proposals
 to apply. `ScriptMod::try_reload` builds an entire candidate before swapping
 and rejects mod identity changes. A syntax or path error retains the active
 package. A runtime error creates no proposals. Compilation/execution,
-collection and input/output limits bound this interface; neither module
-imports nor system time are available. Current PR keeps these headless checks separate from the existing v1 graphical host.
+collection and input/output limits bound this interface; module imports and unrestricted access to system time are not available. The narrow opt-in `time.read` capability is described below. The v1 graphical host still uses its own data format.
 
 For the opt-in v2 preview window:
 ```sh
-cargo run --manifest-path native/Cargo.toml --locked --bin sand-host -- \
-  --mod-window native/examples/script-mod-v2
+cargo run --locked -p sand-host --bin sand-host -- \
+  --mod-window packages/app/examples/script-mod-v2
 ```
 `scene.json` maps mod keys to typed scene parameters. Mouse and touch activate
 JSON-defined buttons. The window delivers `runtime.update` on startup and then
@@ -80,8 +81,8 @@ A mod can point to a separate relative JSON `settings` file from `mod.json`. Its
 ### Combine a UI-free Core with a lighting mod
 
 ```sh
-cargo run --manifest-path native/Cargo.toml --locked --bin sand-host -- \
-  --mod-window native/examples/script-mod-v2 --core native/examples/core-materials-v2
+cargo run --locked -p sand-host --bin sand-host -- \
+  --mod-window packages/app/examples/script-mod-v2 --core packages/app/examples/core-materials-v2
 ```
 
 The Core folder contains only `materials.json`: density, friction, heat,

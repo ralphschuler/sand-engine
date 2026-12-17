@@ -33,7 +33,7 @@ Die App trägt eine Ad-hoc-Signatur, aber keine Apple-Notarisierung. macOS kann 
 
 ## Portable Archive entpacken und im Terminal starten
 
-Archiv entpacken und im entpackten Ordner ein Terminal öffnen. Die [Sandclock-Mod](https://github.com/ralphschuler/sandclock-mod) separat herunterladen und entpacken. Als Mod-Pfad den Ordner angeben, der `mod.json` und `core/` enthält. Eine Mod, die ein Update des Hosts benötigt, kann mit einem älteren Release inkompatibel sein.
+Archiv entpacken und im entpackten Ordner ein Terminal öffnen. Die [Sandclock-Mod](packages/mods/sandclock/README.md) separat beziehen: Die v1-Daten liegen im Ordner `packages/mods/sandclock/legacy`. Für ältere Versionen gilt weiterhin der [bisherige Mod-Download](https://github.com/ralphschuler/sandclock-mod). Als Mod-Pfad den Ordner angeben, der `mod.json` und `core/` enthält. Eine Mod, die ein Update des Hosts benötigt, kann mit einem älteren Release inkompatibel sein.
 
 macOS / Linux:
 
@@ -80,11 +80,11 @@ Die Bibliothek wird nicht auf crates.io veröffentlicht. Ein Rust-Projekt kann s
 sand-engine = { git = "https://github.com/ralphschuler/sand-engine.git", tag = "vX.Y.Z" }
 ```
 
-`vX.Y.Z` durch den gewünschten Release-Tag ersetzen. [API-Übersicht und Beispiel](https://github.com/ralphschuler/sand-engine/tree/main/native/engine).
+`vX.Y.Z` durch den gewünschten Release-Tag ersetzen. [API-Übersicht und Beispiel](packages/engine/README.md).
 
 ## Releases für Maintainer
 
-1. Version von `sand-host` in `native/Cargo.toml` und `native/Cargo.lock` per PR aktualisieren und nach `main` mergen.
+1. Version von `sand-host` in `packages/app/Cargo.toml` und `Cargo.lock` per PR aktualisieren und nach `main` mergen.
 2. Unter **Actions → Sand Engine packages → Run workflow** lässt sich die komplette Matrix vorab bauen und aus den Run-Artifacts laden. Dieser Lauf veröffentlicht nichts. PRs prüfen Linux x64, Windows x64 und die Apple-Silicon-DMG. Die Vollmatrix baut auch die Intel-DMG.
 3. Ein Tag wie `v0.14.0` auf dem freigegebenen `main`-Commit stößt den Release an. Der Tag muss exakt zur Host-Version passen. GitHub veröffentlicht erst, wenn alle Ziele gebaut, paketiert und die Checksummen geprüft wurden.
 
