@@ -4,6 +4,7 @@ import argparse
 import hashlib
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -28,13 +29,22 @@ def archive_binary(binary, release, target, out):
         raise SystemExit("Invalid release platform")
     windows = target.startswith("windows-")
     executable = "sand-host.exe" if windows else "sand-host"
+    updater = "sand-update.exe" if windows else "sand-update"
+    updater_path = binary.with_name(updater)
+    if not updater_path.is_file():
+        raise SystemExit(f"Expected a built {updater}: {updater_path}")
+    if not windows and not updater_path.stat().st_mode & 0o111:
+        raise SystemExit(f"Updater is not executable: {updater_path}")
     if binary.name != executable or not binary.is_file():
         raise SystemExit(f"Expected a built {executable}: {binary}")
     if not windows and not binary.stat().st_mode & 0o111:
         raise SystemExit(f"Binary is not executable: {binary}")
     out.mkdir(parents=True, exist_ok=True)
     name = f"sand-engine-{release}-{target}"
-    files = {executable: binary, "INSTALL.md": REPO / "INSTALL.md", "LICENSE": REPO / "LICENSE"}
+    files = {
+        executable: binary, updater: updater_path,
+        "INSTALL.md": REPO / "INSTALL.md", "LICENSE": REPO / "LICENSE",
+    }
     if windows:
         path = out / (name + ".zip")
         with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
@@ -51,22 +61,34 @@ def archive_binary(binary, release, target, out):
     return path, f"{name}/{executable}"
 
 
+def extract_executable(archive, member, directory):
+    dest = directory / Path(member).name
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as bundle:
+            dest.write_bytes(bundle.read(member))
+    else:
+        with tarfile.open(archive, "r:gz") as bundle:
+            info = bundle.getmember(member)
+            stream = bundle.extractfile(info)
+            if not stream or not info.mode & 0o111:
+                raise SystemExit(f"Archive lacks executable {member}")
+            with stream:
+                dest.write_bytes(stream.read())
+            dest.chmod(info.mode & 0o777)
+    return dest
+
+
 def smoke(archive, member, runner, expected_version):
     with tempfile.TemporaryDirectory() as temp:
-        dest = Path(temp, Path(member).name)
-        if archive.suffix == ".zip":
-            with zipfile.ZipFile(archive) as bundle:
-                dest.write_bytes(bundle.read(member))
-        else:
-            with tarfile.open(archive, "r:gz") as bundle:
-                info = bundle.getmember(member)
-                # Read only our executable, never extract arbitrary paths.
-                stream = bundle.extractfile(info)
-                if not stream or not info.mode & 0o111:
-                    raise SystemExit("Archive lacks executable sand-host")
-                with stream:
-                    dest.write_bytes(stream.read())
-                dest.chmod(info.mode & 0o777)
+        dest = extract_executable(archive, member, Path(temp))
+        updater_name = dest.name.replace("sand-host", "sand-update")
+        updater_path = f"{member.rsplit('/', 1)[0]}/{updater_name}"
+        updater = extract_executable(archive, updater_path, Path(temp))
+        help_text = subprocess.run(
+            [*runner, str(updater), "--help"], check=True, capture_output=True, timeout=30
+        ).stdout
+        if b"sand-update" not in help_text:
+            raise SystemExit("Packaged updater failed preflight")
         command = [*runner, str(dest)]
         version = subprocess.run(
             command + ["--version"], check=True, capture_output=True, timeout=30
@@ -99,12 +121,19 @@ def main():
     parser.add_argument("--release", required=True)
     parser.add_argument("--target", required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--updates-out", type=Path)
     parser.add_argument("--expected-version", required=True)
     parser.add_argument("--emulate-armv7", action="store_true")
     args = parser.parse_args()
     archive, member = archive_binary(args.binary, args.release, args.target, args.out)
     runner = ["qemu-arm", "-L", "/usr/arm-linux-gnueabihf"] if args.emulate_armv7 else []
     smoke(archive, member, runner, args.expected_version)
+    if args.updates_out:
+        args.updates_out.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(
+            args.binary,
+            args.updates_out / f"sand-engine-{args.release}-{args.target}-{args.binary.name}",
+        )
     print(f"Packaged and smoke-tested {archive.name}")
 
 
