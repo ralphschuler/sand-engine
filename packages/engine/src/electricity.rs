@@ -150,19 +150,20 @@ impl ElectricalNetwork {
             conductance[a] += 1.0 / r;
             conductance[b] += 1.0 / r;
         }
-        // A shared timestep bound makes every updated voltage a convex mixture
-        // of its previous value and its neighbours, preventing overshoot.
-        let scale = self
+        // Each endpoint limits its incident transfers to half its charge
+        // capacity per tick. Unconnected circuits do not affect one another.
+        let scales: Vec<f64> = self
             .nodes
             .iter()
             .zip(&conductance)
-            .fold(1.0_f64, |s, (n, g)| {
+            .map(|(n, g)| {
                 if *g > 0.0 {
-                    s.min(n.capacitance / (2.0 * self.dt * g))
+                    1.0_f64.min(n.capacitance / (2.0 * self.dt * g))
                 } else {
-                    s
+                    1.0
                 }
-            });
+            })
+            .collect();
         let before = self.stored_energy_j();
         let mut delta = vec![0.0; self.nodes.len()];
         let mut weights = Vec::new();
@@ -170,7 +171,9 @@ impl ElectricalNetwork {
             if (self.voltage(a).unwrap() - self.voltage(b).unwrap()).abs() < threshold {
                 continue;
             }
-            let q = (self.voltage(a).unwrap() - self.voltage(b).unwrap()) / r * self.dt * scale;
+            let q = (self.voltage(a).unwrap() - self.voltage(b).unwrap()) / r
+                * self.dt
+                * scales[a].min(scales[b]);
             let weight = q * (self.voltage(a).unwrap() - self.voltage(b).unwrap());
             if weight > 0.0 {
                 weights.push((a, b, weight));

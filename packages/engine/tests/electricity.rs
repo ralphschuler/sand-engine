@@ -143,3 +143,27 @@ fn tick_returns_local_dissipation_without_creating_energy() {
         .iter()
         .all(|edge| (edge.a, edge.b) != (0, 1)));
 }
+
+#[test]
+fn a_fast_circuit_does_not_slow_an_unconnected_circuit() {
+    fn grid(fast: bool) -> ElectricalNetwork {
+        let mut g = ElectricalNetwork::new(0.1).unwrap();
+        for voltage in [10., 0., 10., 0.] {
+            g.add_node(ElectricalNode::new(1.0, voltage).unwrap())
+                .unwrap();
+        }
+        g.connect(0, 1, 10.).unwrap();
+        if fast {
+            g.connect(2, 3, 0.000001).unwrap();
+        }
+        g
+    }
+    let (mut reference, mut other) = (grid(false), grid(true));
+    let energy = other.stored_energy_j();
+    for _ in 0..50 {
+        reference.step();
+        other.step();
+        assert!((reference.voltage(0).unwrap() - other.voltage(0).unwrap()).abs() < 1e-12);
+        assert!((energy - other.stored_energy_j() - other.heat_j()).abs() < 1e-8);
+    }
+}

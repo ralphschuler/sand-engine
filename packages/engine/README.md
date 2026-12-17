@@ -141,9 +141,9 @@ Framerate oder Hardwarebeschleunigung sind damit nicht nachgewiesen.
 `ElectricalNetwork` modelliert endliche Kondensatoren und passive Widerstände
 mit Ladung in Coulomb, Spannung in Volt und Energie in Joule. `connect_breakdown`
 aktiviert eine Verbindung bei ausreichender Spannungsdifferenz für den aktuellen
-Tick. Die Energiedifferenz wird als kumulierte Wärme erfasst. Die gemeinsame
-Zeitschrittbegrenzung verhindert Überschwingen, verlangsamt aber alle Verbindungen,
-wenn ein einzelner Widerstand sehr klein ist. Das ist eine Spielnäherung.
+Tick. Die Energiedifferenz wird als kumulierte Wärme erfasst. Eine lokale
+Zeitschrittbegrenzung verhindert Überschwingen. Sehr kleine Widerstände
+verlangsamen nur Verbindungen, die denselben Knoten nutzen. Das ist eine Spielnäherung.
 
 Das Netzwerk ist noch nicht mit Materialzellen, räumlichen elektrischen Feldern,
 Plasma, Wolken, Vulkan oder Wetter verbunden. `step_with_heat` liefert
