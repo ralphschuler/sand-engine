@@ -138,8 +138,13 @@ target with the existing priority/ID order. Invalid output, unknown labels
 and runtime script failures do not mutate a cell. A missing handler is a
 load error. The scheduler evaluates at most 16 scripted contacts per tick,
 rotating through candidates under load; ordinary JSON reactions do not
-consume that budget. Core files are loaded at startup. This does not turn
-the existing scene hot reload into Core hot reload.
+consume that budget. Core material definitions and reaction rules are loaded at startup. The
+separate Core script manifest, its settings and its declared scripts reload
+when stable (usually within a second). In the v2 window, R also reloads them.
+Invalid edits, removing a handler still used by a rule or changing the active
+Core ID keep the previous scripts and the current world. New scripts affect
+future contacts; they do not replay old reactions or reset cells. To edit
+material definitions or contact rules in JSON, restart the v2 preview.
 
 
 A scripted rule may also list `"pixelEdits": ["color", "massKg", "friction", "fields"]`

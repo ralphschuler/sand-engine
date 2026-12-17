@@ -12,6 +12,7 @@ use winit::{
     window::Window,
 };
 mod art;
+mod package_watch;
 mod calendar;
 mod chunks;
 mod content;

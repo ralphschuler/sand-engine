@@ -1,11 +1,18 @@
 //! Compose a pure material Core package with a separately authored Rhai scene.
 use crate::{
+    package_watch,
     script_mod::{self, ScriptMod},
     script_scene::ScriptScene,
 };
 use sand_engine::{LightEmitter, LightField, MaterialCatalogV2, MaterialWorld};
 use serde::Deserialize;
-use std::{io, path::Path, time::Duration};
+use std::{
+    collections::BTreeSet,
+    hash::{DefaultHasher, Hasher},
+    io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -29,7 +36,32 @@ pub struct CoreWorld {
     world: MaterialWorld,
     size: (usize, usize),
     step: Duration,
-    contact_scripts: Option<ScriptMod>,
+    core: PathBuf,
+    contact_events: BTreeSet<String>,
+    contact_scripts: Option<CoreScriptCandidate>,
+}
+
+/// A fully loaded candidate, not applied until the running Core validates it.
+pub struct CoreScriptCandidate {
+    program: ScriptMod,
+    revision: u64,
+}
+
+pub type CoreWatcher = package_watch::StablePackageWatcher<CoreScriptCandidate>;
+
+fn script_revision(root: &Path) -> io::Result<u64> {
+    let mut hash = DefaultHasher::new();
+    ScriptMod::hash_files(root, &mut hash)?;
+    Ok(hash.finish())
+}
+
+fn load_scripts(root: &Path) -> io::Result<CoreScriptCandidate> {
+    let revision = script_revision(root)?;
+    let program = ScriptMod::load(root)?;
+    if script_revision(root)? != revision {
+        return Err(bad("Core scripts changed while being loaded"));
+    }
+    Ok(CoreScriptCandidate { program, revision })
 }
 
 fn bad(msg: impl Into<String>) -> io::Error {
@@ -59,16 +91,16 @@ impl CoreWorld {
             ));
         }
         let catalog = MaterialCatalogV2::from_json("Core materials.json", &materials)?;
-        let contact_scripts = if catalog.contact_script_events().next().is_some() {
-            let scripts = ScriptMod::load(&core).map_err(|e| bad(format!("Core scripts: {e}")))?;
-            for event in catalog.contact_script_events() {
-                if !scripts.has_event(event) {
-                    return Err(bad(format!("Core mod.json: no handler for {event}")));
-                }
-            }
-            Some(scripts)
-        } else {
+        let contact_events: BTreeSet<String> = catalog
+            .contact_script_events()
+            .map(str::to_owned)
+            .collect();
+        let contact_scripts = if contact_events.is_empty() {
             None
+        } else {
+            let scripts = load_scripts(&core).map_err(|e| bad(format!("Core scripts: {e}")))?;
+            Self::validate_handlers(&contact_events, &scripts)?;
+            Some(scripts)
         };
         let default_temperature = catalog.ambient_c();
         let step = Duration::from_secs_f64(catalog.tick_seconds());
@@ -87,12 +119,62 @@ impl CoreWorld {
             world,
             size,
             step,
+            core,
+            contact_events,
             contact_scripts,
         })
     }
 
+    fn validate_handlers(
+        events: &BTreeSet<String>,
+        candidate: &CoreScriptCandidate,
+    ) -> io::Result<()> {
+        for event in events {
+            if !candidate.program.has_event(event) {
+                return Err(bad(format!("Core mod.json: no handler for {event}")));
+            }
+        }
+        Ok(())
+    }
+
+    /// The material layout, temperatures and cell overrides stay in this world.
+    /// Only the handler package is watched; changing materials needs a restart.
+    pub fn watcher(&self) -> io::Result<Option<CoreWatcher>> {
+        self.contact_scripts
+            .as_ref()
+            .map(|scripts| {
+                package_watch::watch(
+                    "core-script-reload",
+                    self.core.clone(),
+                    scripts.revision,
+                    script_revision,
+                    load_scripts,
+                )
+            })
+            .transpose()
+    }
+
+    pub fn try_reload(&mut self) -> io::Result<()> {
+        if self.contact_scripts.is_some() {
+            self.apply_reload(load_scripts(&self.core))?;
+        }
+        Ok(())
+    }
+
+    pub fn apply_reload(&mut self, candidate: io::Result<CoreScriptCandidate>) -> io::Result<()> {
+        let candidate = candidate?;
+        let running = self.contact_scripts.as_ref().ok_or_else(|| bad("Core has no active scripts"))?;
+        if running.program.id() != candidate.program.id() {
+            return Err(bad("Core reload cannot change the active mod ID"));
+        }
+        Self::validate_handlers(&self.contact_events, &candidate)?;
+        self.contact_scripts = Some(candidate);
+        Ok(())
+    }
+
     pub fn step(&mut self) {
-        if let Some(scripts) = &self.contact_scripts {
+        if let Some(candidate) = &self.contact_scripts {
+            let scripts = &candidate.program;
             let outcome_key = format!("{}:outcome", scripts.id());
             let pixel_key = format!("{}:pixel", scripts.id());
             self.world.step_physics_with_contact_scripts(|event, input| {
