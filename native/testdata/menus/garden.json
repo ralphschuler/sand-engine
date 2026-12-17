@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "title": "GARDEN",
+  "buttons": [
+    {"label":"SOW", "action":"plant"},
+    {"label":"SPRING", "action":"spring"},
+    {"label":"BREEZE", "action":"wind"},
+    {"label":"DRIZZLE", "action":"rain"}
+  ]
+}

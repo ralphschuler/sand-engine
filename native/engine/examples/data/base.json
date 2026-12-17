@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "water": 1,
+  "materials": [
+    {"id": 0, "name": "SAND", "motion": "grain", "density": 120, "palette": [13673782]},
+    {"id": 1, "name": "WATER", "motion": "liquid", "density": 100, "palette": [2806216]}
+  ]
+}

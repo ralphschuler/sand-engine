@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "grazer": { "lifespan": 200, "breeding_interval": 32, "speed": 2 },
+  "predator": { "lifespan": 280, "breeding_interval": 48, "speed": 2 }
+}

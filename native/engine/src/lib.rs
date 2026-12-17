@@ -1,0 +1,12 @@
+//! Deterministic sand physics. This crate has no windowing, GPU, clock,
+//! weather-provider, save storage or ecosystem dependencies.
+pub mod chunks;
+mod grid;
+mod linker;
+mod physics;
+mod types;
+
+pub use grid::{Catalog, Grid};
+pub use linker::{link_packages, LinkedCatalog};
+pub use physics::{random_index, ParticleField};
+pub use types::{element, material, valid_name, validate_catalog, Cell, Material, Motion, Rule};

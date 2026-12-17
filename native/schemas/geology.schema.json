@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sandclock geology v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "relief": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "valley_y": {
+          "type": "integer",
+          "minimum": 202,
+          "maximum": 248
+        },
+        "ridge_spacing": {
+          "type": "integer",
+          "minimum": 218,
+          "maximum": 410
+        },
+        "peak_height": {
+          "type": "integer",
+          "minimum": 70,
+          "maximum": 156
+        },
+        "altitude_gain": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "pass_width": {
+          "type": "integer",
+          "minimum": 18,
+          "maximum": 56
+        },
+        "roughness": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "transition": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "valley_y",
+        "ridge_spacing",
+        "peak_height",
+        "altitude_gain",
+        "pass_width",
+        "roughness",
+        "transition"
+      ]
+    },
+    "strata": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "thickness": {
+            "type": "integer",
+            "minimum": 6,
+            "maximum": 64
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          }
+        },
+        "required": [
+          "thickness",
+          "color"
+        ]
+      }
+    },
+    "caves": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spacing": {
+          "type": "integer",
+          "minimum": 170,
+          "maximum": 350
+        },
+        "radius": {
+          "type": "integer",
+          "minimum": 40,
+          "maximum": 115
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 32,
+          "maximum": 64
+        },
+        "tunnel_height": {
+          "type": "integer",
+          "minimum": 7,
+          "maximum": 21
+        },
+        "entrance_width": {
+          "type": "integer",
+          "minimum": 14,
+          "maximum": 38
+        },
+        "entrance_every": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "connector_every": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "lower_offset": {
+          "type": "integer",
+          "minimum": 68,
+          "maximum": 88
+        },
+        "wet_bonus": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        }
+      },
+      "required": [
+        "spacing",
+        "radius",
+        "height",
+        "tunnel_height",
+        "entrance_width",
+        "entrance_every",
+        "connector_every",
+        "lower_offset",
+        "wet_bonus"
+      ]
+    },
+    "sediment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "surface_depth": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 16
+        },
+        "floor_depth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "material": {
+          "type": "string",
+          "pattern": "^[A-Z]{1,8}$"
+        }
+      },
+      "required": [
+        "surface_depth",
+        "floor_depth",
+        "material"
+      ]
+    },
+    "water": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spring_depth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18
+        },
+        "pool_depth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18
+        },
+        "erosion_percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "seep_percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "delay_ticks": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 600
+        }
+      },
+      "required": [
+        "spring_depth",
+        "pool_depth",
+        "erosion_percent"
+      ]
+    }
+  },
+  "required": [
+    "version",
+    "relief",
+    "strata",
+    "caves",
+    "sediment",
+    "water"
+  ]
+}

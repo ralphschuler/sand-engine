@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "id": "river",
+  "materials": [
+    {"key": "ore", "motion": "solid", "density": 145, "palette": [12484652]},
+    {"key": "washed", "motion": "solid", "density": 141, "palette": [6258032]}
+  ],
+  "reactions": [{"input": "ore", "contact": "hill:ore", "output": "washed", "contact_ticks": 3}]
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "sandclock.materials",
+  "capability": "materials",
+  "enabled": true,
+  "data": "materials.json",
+  "requires": [
+    "sandclock.world"
+  ]
+}

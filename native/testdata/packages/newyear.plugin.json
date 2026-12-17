@@ -1,0 +1,1 @@
+{"version":1,"id":"festival.newyear","capability":"annual_pixels","requires":["sandclock.world"],"optional":["sandclock.clock"],"enabled":false,"data":"festival.json"}
