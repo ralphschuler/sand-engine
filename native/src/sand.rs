@@ -425,6 +425,10 @@ impl Basin {
             self.chunks.wake(x, y);
         }
     }
+    pub(crate) fn rules_reloaded(&mut self) {
+        self.exposure.fill(0);
+        self.chunks.awake.fill(true);
+    }
     fn particle_field(&mut self) -> sand_engine::ParticleField<'_> {
         sand_engine::ParticleField {
             w: self.w,
@@ -1026,7 +1030,8 @@ mod tests {
             },
             7,
         );
-        let rain = crate::weather::fixture(include_bytes!("../testdata/fixtures/rain.json")).unwrap();
+        let rain =
+            crate::weather::fixture(include_bytes!("../testdata/fixtures/rain.json")).unwrap();
         for _ in 0..400 {
             wet.step(rain);
             dry.step(0)
@@ -1828,7 +1833,8 @@ fn wet_border() {
 fn cloud_fixture_and_growth() {
     let mut wet = Basin::native(Layout::WIDE, 42, crate::content::Pack::embedded());
     let mut dry = Basin::native(Layout::WIDE, 42, crate::content::Pack::embedded());
-    let forcing = crate::weather::fixture(include_bytes!("../testdata/fixtures/squall.json")).unwrap();
+    let forcing =
+        crate::weather::fixture(include_bytes!("../testdata/fixtures/squall.json")).unwrap();
     wet.forcing = forcing as u32;
     let before = wet.water_in;
     for _ in 0..60 {
@@ -1895,7 +1901,8 @@ fn drink_from_bank() {
 
 #[test]
 fn roots_survive_brief_drought() {
-    let host = crate::packages::Host::home(std::path::Path::new("testdata/reference-home")).unwrap();
+    let host =
+        crate::packages::Host::home(std::path::Path::new("testdata/reference-home")).unwrap();
     let mut b = Basin::native(Layout::WIDE, 30, host.world);
     let x = b.camera + 100;
     b.plants[x] = 80;
@@ -1920,7 +1927,8 @@ mod geology_checks {
     const K: &[u8] = include_bytes!("../testdata/examples/geology/Karst/geology.json");
     const S: &[u8] = include_bytes!("../testdata/examples/geology/Schiefer/geology.json");
     fn pack(bytes: &[u8]) -> Pack {
-        let mut p = Pack::parse(include_bytes!("../testdata/reference-home/core/world.json")).unwrap();
+        let mut p =
+            Pack::parse(include_bytes!("../testdata/reference-home/core/world.json")).unwrap();
         p.geology = Some(Geology::parse("geology.json", bytes, &p).unwrap());
         p
     }
@@ -2012,7 +2020,8 @@ mod geology_checks {
 #[test]
 fn rain_seep_budget_across_scroll() {
     let mut p =
-        crate::content::Pack::parse(include_bytes!("../testdata/reference-home/core/world.json")).unwrap();
+        crate::content::Pack::parse(include_bytes!("../testdata/reference-home/core/world.json"))
+            .unwrap();
     p.geology = Some(
         crate::geology::Geology::parse(
             "test",
@@ -2046,7 +2055,8 @@ fn material_workshop_checks_all_ten_json_rules() {
     let file: Value = serde_json::from_slice(bytes).unwrap();
     let module: crate::materials::Module = serde_json::from_slice(bytes).unwrap();
     let base =
-        crate::content::Pack::parse(include_bytes!("../testdata/reference-home/core/world.json")).unwrap();
+        crate::content::Pack::parse(include_bytes!("../testdata/reference-home/core/world.json"))
+            .unwrap();
     let (pack, stage) = module.apply(base).unwrap();
     assert_eq!(pack.materials.len(), 32);
     assert_eq!(pack.reactions.len(), 15);
