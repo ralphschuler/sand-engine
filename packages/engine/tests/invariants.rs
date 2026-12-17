@@ -251,3 +251,69 @@ fn material_world_exposes_measurable_thermal_energy_across_movement_and_conducti
     w.move_cell((63, 15), (62, 15)).unwrap();
     assert!((w.thermal_energy_j() - initial).abs() < 1e-9);
 }
+
+#[test]
+fn external_heat_is_bounded_atomic_and_wakes_sleeping_neighbors() {
+    let mut v = data();
+    v["reactions"] = json!([]);
+    let mut w = world(v);
+    w.place(63, 15, "demo:iron", 20.).unwrap();
+    w.place(64, 15, "demo:iron", 20.).unwrap();
+    for _ in 0..10 {
+        w.step();
+    }
+    let start = w.thermal_energy_j();
+    for invalid in [f64::NAN, f64::INFINITY, 1e100, -1e100] {
+        assert!(w.add_thermal_energy_j(63, 15, invalid).is_err());
+        assert_eq!(w.thermal_energy_j(), start);
+    }
+    assert!(w.add_thermal_energy_j(1, 1, 1.0).is_err());
+    w.add_thermal_energy_j(63, 15, 1.0).unwrap();
+    assert!((w.thermal_energy_j() - start - 1.).abs() < 1e-10);
+    w.step();
+    assert!(
+        w.field(64, 15, "core:temperatureC")
+            .unwrap()
+            .as_f64()
+            .unwrap()
+            > 20.
+    );
+    assert!((w.thermal_energy_j() - start - 1.).abs() < 1e-9);
+    w.add_thermal_energy_j(63, 15, -0.5).unwrap();
+    assert!((w.thermal_energy_j() - start - 0.5).abs() < 1e-9);
+}
+
+#[test]
+fn allocated_electrical_heat_can_be_credited_to_material_without_energy_creation() {
+    use sand_engine::{ElectricalNetwork, ElectricalNode};
+    let mut v = data();
+    v["reactions"] = json!([]);
+    let mut w = world(v);
+    for x in [63, 64] {
+        w.place(x, 15, "demo:iron", 20.).unwrap();
+    }
+    let mut electric = ElectricalNetwork::new(0.1).unwrap();
+    electric
+        .add_node(ElectricalNode::new(0.01, 10.).unwrap())
+        .unwrap();
+    electric
+        .add_node(ElectricalNode::new(0.01, 0.).unwrap())
+        .unwrap();
+    electric.connect(0, 1, 1.).unwrap();
+    let total = electric.stored_energy_j() + w.thermal_energy_j();
+    for _ in 0..10 {
+        for heat in electric.step_with_heat() {
+            w.add_thermal_energy_j(63, 15, heat.joules * 0.5).unwrap();
+            w.add_thermal_energy_j(64, 15, heat.joules * 0.5).unwrap();
+        }
+        w.step();
+        assert!((electric.stored_energy_j() + w.thermal_energy_j() - total).abs() < 1e-9);
+    }
+    assert!(
+        w.field(63, 15, "core:temperatureC")
+            .unwrap()
+            .as_f64()
+            .unwrap()
+            > 20.
+    );
+}

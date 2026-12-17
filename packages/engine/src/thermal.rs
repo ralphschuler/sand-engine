@@ -241,6 +241,20 @@ impl ThermalWorld {
         Ok(())
     }
 
+    /// Apply a caller-accounted energy transfer atomically. Rejects any transfer
+    /// that would exceed the supported temperature range.
+    pub fn add_energy_j(&mut self, x: usize, y: usize, joules: f64) -> io::Result<()> {
+        let p = (x, y);
+        let cell = self.cells.get(&p).ok_or_else(|| bad("energy target is empty"))?;
+        let temperature = cell.temperature_c + joules / self.capacity(cell);
+        if !joules.is_finite() || !within(temperature, MIN_C..=MAX_C) {
+            return Err(bad("energy transfer exceeds temperature bounds"));
+        }
+        self.cells.get_mut(&p).expect("checked cell").temperature_c = temperature;
+        self.active.insert(p);
+        Ok(())
+    }
+
     pub(crate) fn swap_occupied(&mut self, from: Point, to: Point) {
         let a = self.cells.remove(&from).expect("checked origin");
         let b = self.cells.remove(&to).expect("checked destination");
