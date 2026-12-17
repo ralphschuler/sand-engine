@@ -206,6 +206,41 @@ impl ScriptMod {
         })
     }
 
+    pub(crate) fn hash_files(root: &Path, writer: &mut impl std::hash::Hasher) -> io::Result<()> {
+        use std::{collections::BTreeSet, hash::Hash};
+        let raw = read_scoped(root, Path::new("mod.json"), MAX_MANIFEST_BYTES)?;
+        raw.hash(writer);
+        let manifest: Manifest =
+            serde_json::from_slice(&raw).map_err(|e| scoped_error("mod.json", e))?;
+        if manifest.events.len() > MAX_HANDLERS {
+            return Err(invalid("mod.json: too many handlers"));
+        }
+        let paths: BTreeSet<_> = manifest
+            .events
+            .values()
+            .map(|handler| &handler.file)
+            .collect();
+        let mut total = 0;
+        for file in paths {
+            let path = Path::new(file);
+            if !file.starts_with("scripts/")
+                || path.extension().and_then(|x| x.to_str()) != Some("rhai")
+                || file.contains(['\\', ':'])
+            {
+                return Err(invalid("mod.json: invalid script path"));
+            }
+            let data =
+                read_scoped(root, path, MAX_SCRIPT_BYTES).map_err(|e| scoped_error(file, e))?;
+            total += data.len();
+            if total > MAX_TOTAL_SCRIPT_BYTES {
+                return Err(invalid("total mod scripts exceed 128 KiB"));
+            }
+            file.hash(writer);
+            data.hash(writer);
+        }
+        Ok(())
+    }
+
     pub fn id(&self) -> &str {
         &self.id
     }

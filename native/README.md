@@ -49,8 +49,7 @@ to apply. `ScriptMod::try_reload` builds an entire candidate before swapping
 and rejects mod identity changes. A syntax or path error retains the active
 package. A runtime error creates no proposals. Compilation/execution,
 collection and input/output limits bound this interface; neither module
-imports nor system time are available. Current PR is the headless contract
-and validation, not a binding to the existing graphical menus or file watcher.
+imports nor system time are available. Current PR keeps these headless checks separate from the existing v1 graphical host.
 
 For the opt-in v2 preview window:
 ```sh
@@ -60,6 +59,5 @@ cargo run --manifest-path native/Cargo.toml --locked --bin sand-host -- \
 `scene.json` maps mod keys to typed scene parameters. Mouse and touch activate
 JSON-defined buttons. The window sends UTC Unix seconds once per second as
 `clock.changed`; the sample animates a disc to demonstrate event handling,
-not astronomical accuracy. Press R to validate and reload the mod in place;
-invalid candidates leave the prior scene active. This preview does not load
+not astronomical accuracy. The preview also checks the active manifest, scene and declared scripts in the background. Two stable observations are required before trying a reload. R forces a reload; invalid candidates leave the prior scene active. This preview does not load
 the previous v1 world, saves, climate or menus.

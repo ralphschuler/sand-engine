@@ -6,6 +6,11 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc, Arc,
+};
+use std::time::Duration;
 
 type State = BTreeMap<String, Value>;
 
@@ -97,6 +102,37 @@ pub struct ScriptScene {
     config: Scene,
     state: State,
     drawing: Drawing,
+    revision: u64,
+}
+
+fn revision(home: &Path) -> io::Result<u64> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let root = home.canonicalize()?;
+    let mut hash = DefaultHasher::new();
+    script_mod::read_scoped(&root, Path::new("scene.json"), 16 * 1024)?.hash(&mut hash);
+    ScriptMod::hash_files(&root, &mut hash)?;
+    Ok(hash.finish())
+}
+
+pub struct SceneWatcher {
+    queue: mpsc::Receiver<io::Result<ScriptScene>>,
+    stop: Arc<AtomicBool>,
+}
+
+impl SceneWatcher {
+    pub fn wait_for_change(&mut self, timeout: Duration) -> Option<io::Result<ScriptScene>> {
+        self.queue.recv_timeout(timeout).ok()
+    }
+
+    pub fn poll(&self) -> Option<io::Result<ScriptScene>> {
+        self.queue.try_recv().ok()
+    }
+}
+
+impl Drop for SceneWatcher {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
 }
 
 fn color(v: &str) -> io::Result<u32> {
@@ -170,6 +206,7 @@ impl Scene {
 
 impl ScriptScene {
     pub fn load(home: &Path) -> io::Result<Self> {
+        let rev = revision(home)?;
         let scripts = ScriptMod::load(home)?;
         let bytes =
             script_mod::read_scoped(&home.canonicalize()?, Path::new("scene.json"), 16 * 1024)?;
@@ -178,7 +215,11 @@ impl ScriptScene {
         config.validate_layout()?;
         let state = State::new();
         let drawing = config.drawing(&state, scripts.id())?;
+        if revision(home)? != rev {
+            return Err(bad("scene files changed while loading"));
+        }
         Ok(Self {
+            revision: rev,
             scripts,
             config,
             state,
@@ -191,7 +232,11 @@ impl ScriptScene {
     }
 
     pub fn try_reload(&mut self, home: &Path) -> io::Result<()> {
-        let mut candidate = Self::load(home)?;
+        self.apply_reload(Self::load(home))
+    }
+
+    pub fn apply_reload(&mut self, candidate: io::Result<Self>) -> io::Result<()> {
+        let mut candidate = candidate?;
         if candidate.scripts.id() != self.scripts.id() || candidate.size() != self.size() {
             return Err(bad(
                 "reload cannot change the active mod ID or scene dimensions",
@@ -203,6 +248,57 @@ impl ScriptScene {
         candidate.state = self.state.clone();
         *self = candidate;
         Ok(())
+    }
+
+    /// Sample only the declared package, off-thread. Require two identical
+    /// observations around edits before offering a complete immutable candidate.
+    pub fn watcher(&self, home: &Path) -> io::Result<SceneWatcher> {
+        let home = home.canonicalize()?;
+        let initial = self.revision;
+        let (send, queue) = mpsc::sync_channel(1);
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        std::thread::Builder::new()
+            .name("script-mod-reload".into())
+            .spawn(move || {
+                let mut last = Ok(initial);
+                let mut stable = None;
+                while !flag.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(400));
+                    if flag.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let now = revision(&home).map_err(|e| e.to_string());
+                    if now == last {
+                        stable = None;
+                        continue;
+                    }
+                    if stable.as_ref() != Some(&now) {
+                        stable = Some(now);
+                        continue;
+                    }
+                    let candidate = match &now {
+                        Ok(expected) => {
+                            let found = Self::load(&home);
+                            if revision(&home).ok() != Some(*expected) {
+                                stable = None;
+                                continue;
+                            }
+                            found
+                        }
+                        Err(e) => Err(bad(e.clone())),
+                    };
+                    match send.try_send(candidate) {
+                        Ok(()) => {
+                            last = now;
+                            stable = None;
+                        }
+                        Err(mpsc::TrySendError::Full(_)) => {}
+                        Err(mpsc::TrySendError::Disconnected(_)) => break,
+                    }
+                }
+            })?;
+        Ok(SceneWatcher { queue, stop })
     }
 
     pub fn dispatch(&mut self, name: &str, input: Value) -> io::Result<()> {
@@ -280,6 +376,7 @@ pub fn window(home: &Path) -> Result<(), Box<dyn std::error::Error>> {
     };
     let home = home.to_path_buf();
     let mut scene = ScriptScene::load(&home)?;
+    let watcher = scene.watcher(&home)?;
     let (w, h) = scene.size();
     let events = EventLoop::new()?;
     let win = Arc::new(
@@ -395,6 +492,13 @@ pub fn window(home: &Path) -> Result<(), Box<dyn std::error::Error>> {
                 el.set_control_flow(ControlFlow::WaitUntil(
                     Instant::now() + Duration::from_secs(1),
                 ));
+                if let Some(candidate) = watcher.poll() {
+                    match scene.apply_reload(candidate) {
+                        Ok(()) => previous = None,
+                        Err(err) => eprintln!("Script preview kept the previous mod: {err}"),
+                    }
+                }
+
                 let now = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map(|d| d.as_secs())

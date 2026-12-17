@@ -63,3 +63,28 @@ fn bad_proposals_do_not_change_live_pixels() {
         .is_err());
     assert_eq!(scene.frame(), before);
 }
+
+#[test]
+fn watcher_reloads_valid_changes_and_keeps_last_frame_on_bad_edits() {
+    let dir = setup();
+    let mut scene = ScriptScene::load(dir.path()).unwrap();
+    let mut watcher = scene.watcher(dir.path()).unwrap();
+    let path = dir.path().join("scripts/view.rhai");
+    fs::write(&path, "fn clock(").unwrap();
+    let bad = watcher
+        .wait_for_change(std::time::Duration::from_secs(5))
+        .unwrap();
+    assert!(scene.apply_reload(bad).is_err());
+    assert_eq!(scene.frame()[0], 0);
+    fs::write(
+        path,
+        r##"fn clock(e) { #{ "skytest:background":"#123456" } } fn click(e) { #{} }"##,
+    )
+    .unwrap();
+    let good = watcher
+        .wait_for_change(std::time::Duration::from_secs(5))
+        .unwrap();
+    scene.apply_reload(good).unwrap();
+    scene.dispatch("clock.changed", json!({})).unwrap();
+    assert_eq!(scene.frame()[0], 0x123456);
+}
