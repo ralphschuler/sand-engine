@@ -24,6 +24,7 @@ mod life;
 mod package_source;
 mod packages;
 mod palette;
+mod reload;
 mod runtime;
 mod sand;
 mod sky;
@@ -140,7 +141,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         packages::Host::load()?
     };
-    let session = timeline::Session::load(home.as_ref())?;
+    let mut session = timeline::Session::load(home.as_ref())?;
     let scenarios = [trial, showcase, grow, lab, flag("--new-year"), demo];
     if scenarios.into_iter().filter(|on| *on).count() > 1 {
         return Err("Choose one simulation scenario".into());
@@ -163,7 +164,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         Scenario::World
     };
 
-    let inputs = tools::Inputs::load(home.as_ref(), &host.world)?;
+    let mut inputs = tools::Inputs::load(home.as_ref(), &host.world)?;
     let day = std::env::var("SANDCLOCK_DAY")
         .ok()
         .map(|d| d.parse::<u16>())
@@ -192,15 +193,18 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let automatic_climate = !eco
         && std::env::var_os("SANDCLOCK_FIXTURE").is_none()
         && (headless || flag("--offline") || std::env::var_os("SANDCLOCK_COORDS").is_none());
+    let fixed_seed = std::env::var("SANDCLOCK_SEED")
+        .ok()
+        .map(|seed| seed.parse::<u32>())
+        .transpose()?;
     let mut basin = sand::Basin::native(
         layout,
-        std::env::var("SANDCLOCK_SEED")
-            .unwrap_or_else(|_| host.world.scene.seed.to_string())
-            .parse()?,
+        fixed_seed.unwrap_or(host.world.scene.seed),
         host.world,
     );
+    let mut active_stage = host.stage;
     if material_lab {
-        host.stage
+        active_stage
             .as_ref()
             .ok_or("Material lab needs an enabled JSON package and stage")?
             .place(&mut basin);
@@ -364,23 +368,27 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         headless::terrarium(layout, world);
         return Ok(());
     }
+    let watch = if !eco && !preview && !smoke && !nye && snapshot.is_none() && !flag("--no-reload")
+    {
+        home.clone()
+            .map(|root| reload::Watch::start(root, layout, fixed_seed, material_lab))
+            .transpose()?
+    } else {
+        None
+    };
+    let mut year = host.seasons;
     let enabled = Arc::new(std::sync::atomic::AtomicBool::new(
         ui.live && session.mode(0).is_none(),
     ));
-    let provider = if preview
-        || smoke
-        || nye
-        || flag("--offline")
-        || host.weather.is_none()
-        || session.mode(0).is_some()
-    {
+    let may_use_network = !preview && !smoke && !nye && !flag("--offline");
+    let provider = if may_use_network {
+        weather::provider(enabled.clone())
+    } else {
         Arc::new(AtomicUsize::new(if preview || smoke {
             0
         } else {
             weather::offline()
         }))
-    } else {
-        weather::provider(enabled.clone())
     };
     let el = EventLoop::new()?;
     let probe = el.create_window(Window::default_attributes().with_visible(false))?;
@@ -714,6 +722,42 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         },
         Event::AboutToWait => {
             if !eco {
+                if let Some(outcome) = watch.as_ref().and_then(reload::Watch::poll) {
+                    match outcome {
+                        Ok(mut candidate) => {
+                            let stage_unchanged = !material_lab || active_stage == candidate.stage;
+                            let new_time = (session.time() != candidate.session.time())
+                                .then(|| candidate.session.time());
+                            let preserved =
+                                candidate.apply_world(&mut basin, stage_unchanged, new_time);
+                            candidate.controls.paused = ui.paused;
+                            candidate.controls.drift = ui.drift;
+                            candidate.controls.speed = ui.speed;
+                            candidate.controls.weather = ui.weather;
+                            ui = candidate.controls;
+                            inputs = candidate.inputs;
+                            session = candidate.session;
+                            year = candidate.seasons;
+                            active_stage = candidate.stage;
+                            window.set_title(&format!(
+                                "{} · Sand Host {}",
+                                candidate.title,
+                                env!("CARGO_PKG_VERSION")
+                            ));
+                            eprintln!(
+                                "Mod reloaded — {}",
+                                if preserved {
+                                    "world retained"
+                                } else {
+                                    "new world from updated rules"
+                                }
+                            );
+                        }
+                        Err(err) => {
+                            eprintln!("Mod not reloaded — previous valid world retained: {err}")
+                        }
+                    }
+                }
                 let now = Instant::now();
                 let civil = calendar::system();
                 let clock = TickClock {
@@ -725,7 +769,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         civil.minute
                     },
                     day: day.unwrap_or_else(|| civil.ordinal()),
-                    year: host.seasons,
+                    year,
                     civil: Some(civil),
                 };
                 // Keep lighting responsive while paused, without advancing physics.
@@ -896,4 +940,24 @@ fn empty_scene(w: usize, h: usize) -> Result<(), Box<dyn std::error::Error>> {
         }
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod live_reload_contract {
+    #[test]
+    fn in_place_policy_is_explicit() {
+        use crate::{content::Pack, reload::compatible};
+        let base = Pack::embedded();
+        let mut next = base.clone();
+        next.palette.sky = 17;
+        assert!(
+            compatible(&base, &next),
+            "visual edits preserve the existing grid"
+        );
+        next.scene.seed ^= 1;
+        assert!(
+            !compatible(&base, &next),
+            "a new world seed requires new terrain"
+        );
+    }
 }

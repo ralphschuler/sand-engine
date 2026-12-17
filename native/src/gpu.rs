@@ -39,6 +39,22 @@ mod backend {
 #[cfg(target_os = "linux")]
 #[path = "gles.rs"]
 mod backend;
+// Windows uses the existing CPU frame renderer and softbuffer presentation.
+#[cfg(target_os = "windows")]
+mod backend {
+    pub enum Device {}
+
+    impl Device {
+        pub fn new(_w: usize, _h: usize) -> Option<Self> {
+            None
+        }
+
+        pub fn run(&self, _pixels: &mut [u32], _w: usize, _h: usize, _tick: u64) -> f64 {
+            match *self {}
+        }
+    }
+}
+
 pub use backend::Device;
 #[derive(Default)]
 pub struct Stats {

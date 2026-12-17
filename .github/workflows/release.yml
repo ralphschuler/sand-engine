@@ -1,0 +1,198 @@
+name: Sand Engine packages
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sand-engine-packages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  RUST_TOOLCHAIN: '1.100.0'
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plan:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      version: ${{ steps.matrix.outputs.version }}
+      label: ${{ steps.matrix.outputs.label }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Choose target matrix and validate release tag
+        id: matrix
+        shell: bash
+        run: |
+          version=$(cargo metadata --locked --no-deps --format-version=1 --manifest-path native/Cargo.toml |
+            jq -er '.packages[] | select(.name == "sand-host") | .version')
+          case "$GITHUB_EVENT_NAME" in
+            push)
+              if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF_NAME" != "v$version" ]]; then
+                echo "::error::Release tag must be v$version (the sand-host version)."
+                exit 1
+              fi
+              if ! git merge-base --is-ancestor HEAD origin/main; then
+                echo "::error::Create release tags from a commit already merged into main."
+                exit 1
+              fi
+              label="$GITHUB_REF_NAME"
+              ;;
+            *) label="preview-$(git rev-parse --short HEAD)" ;;
+          esac
+          targets=$(jq -ce --arg event "$GITHUB_EVENT_NAME" \
+            '{include: map(select($event != "pull_request" or .check_on_pr))}' \
+            .github/release/targets.json)
+          {
+            echo "matrix=$targets"
+            echo "version=$version"
+            echo "label=$label"
+          } >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: plan
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install Raspberry Pi 32-bit cross linker and emulator
+        if: matrix.cross
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user
+
+      - name: Install Rust target
+        env:
+          TARGET: ${{ matrix.target }}
+        shell: bash
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target "$TARGET"
+
+      - name: Test workspace on native runner
+        if: '!matrix.cross'
+        env:
+          TARGET: ${{ matrix.target }}
+        shell: bash
+        working-directory: native
+        run: cargo "+$RUST_TOOLCHAIN" test --locked --workspace --all-targets --target "$TARGET"
+
+      - name: Build release binary
+        env:
+          TARGET: ${{ matrix.target }}
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+          SAND_ENGINE_UPDATE_PUBKEY_HEX: ${{ vars.SAND_ENGINE_UPDATE_PUBKEY_HEX }}
+        shell: bash
+        working-directory: native
+        run: cargo "+$RUST_TOOLCHAIN" build --locked --release --bins --target "$TARGET"
+
+      - name: Archive and smoke-test the packaged binary
+        env:
+          TARGET: ${{ matrix.target }}
+          PLATFORM: ${{ matrix.name }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          LABEL: ${{ needs.plan.outputs.label }}
+          UPDATE_PUBLIC_KEY: ${{ vars.SAND_ENGINE_UPDATE_PUBKEY_HEX }}
+          PYTHON: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
+        shell: bash
+        run: |
+          binary="native/target/$TARGET/release/sand-host"
+          args=()
+          case "$PLATFORM" in
+            windows-*) binary+=.exe ;;
+            linux-armv7) args+=(--emulate-armv7) ;;
+          esac
+          if [[ "$GITHUB_EVENT_NAME" == push && -n "$UPDATE_PUBLIC_KEY" ]]; then
+            args+=(--updates-out packages/updates)
+          fi
+          "$PYTHON" .github/release/package.py \
+            --binary "$binary" --release "$LABEL" --target "$PLATFORM" \
+            --expected-version "$VERSION" --out packages/downloads "${args[@]}"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: sand-engine-${{ matrix.name }}
+          path: packages/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [plan, package]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    environment: sand-engine-release
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: sand-engine-*
+          path: packages
+          merge-multiple: true
+
+      - name: Confirm every expected archive and checksum
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+          LABEL: ${{ needs.plan.outputs.label }}
+        shell: bash
+        working-directory: packages/downloads
+        run: |
+          mapfile -t platforms < <(jq -er '.include[].name' <<< "$MATRIX")
+          test "${#platforms[@]}" -gt 0
+          shopt -s nullglob
+          outputs=(*)
+          test "${#outputs[@]}" -eq "$((2 * ${#platforms[@]}))"
+          for platform in "${platforms[@]}"; do
+            extension=tar.gz
+            if [[ "$platform" == windows-* ]]; then extension=zip; fi
+            archive="sand-engine-$LABEL-$platform.$extension"
+            test -s "$archive"
+            test -s "$archive.sha256"
+            read -r hash file < "$archive.sha256"
+            [[ "$hash" =~ ^[0-9a-f]{64}$ && "$file" == "$archive" ]]
+            printf '%s  %s\n' "$hash" "$archive" | sha256sum --strict --check -
+          done
+
+      - name: Sign stable update feed when configured
+        if: vars.SAND_ENGINE_UPDATE_PUBKEY_HEX != ''
+        env:
+          UPDATE_PUBLIC_KEY: ${{ vars.SAND_ENGINE_UPDATE_PUBKEY_HEX }}
+          UPDATE_PRIVATE_KEY: ${{ secrets.SAND_ENGINE_UPDATE_PRIVATE_KEY_PEM }}
+          TAG: ${{ needs.plan.outputs.label }}
+        shell: bash
+        run: python3 .github/release/sign_updates.py --inputs packages/updates --tag "$TAG"
+
+      - name: Create GitHub release with verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.label }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          assets=(packages/downloads/* packages/updates/*)
+          gh release create "$TAG" "${assets[@]}" --verify-tag --generate-notes --title "Sand Engine $TAG"

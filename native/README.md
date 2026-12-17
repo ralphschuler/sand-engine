@@ -8,7 +8,7 @@ cargo build --locked --release --bin sand-host
 ./target/release/sand-host --home /path/to/sandclock-mod --profile materialwerkstatt --material-lab --offline
 ```
 
-Ohne JSON startet ein leerer schwarzer Bildschirm. Standalone-Engine und Offline-Beispiel: [engine/README.md](engine/README.md). Der Mac-Host nutzt Metal; auf Linux sind X11/XWayland und optional EGL/GLES2 nötig.
+Ohne JSON startet ein leerer schwarzer Bildschirm. Standalone-Engine und Offline-Beispiel: [engine/README.md](engine/README.md). Downloads für macOS, Windows, Linux und Raspberry Pi: [Installation](../INSTALL.md). Der Mac-Host nutzt optional Metal. Linux-Fenster benötigen X11/XWayland, GPU-Beschleunigung braucht EGL/GLES2. Windows verwendet die CPU-Darstellung.
 
 ## Mod-Struktur
 
@@ -23,3 +23,9 @@ Ohne JSON startet ein leerer schwarzer Bildschirm. Standalone-Engine und Offline
 Die Bibliothek unterstützt namensbasierte Paketverlinkung und die Prüfung einer Slot-Tabelle. Der Host verwendet für sein bisheriges Weltformat weiterhin die vorhandenen numerischen IDs; dieser Vertrag wird nicht still umgedeutet.
 
 [Architektur](ARCHITEKTUR.md) · [Testdaten](testdata/README.md)
+
+## Automatic mod reload
+
+In an ordinary window with an installed mod, the host watches the active `core/`, `modules/`, `mod.json` and selected profile. Save JSON as usual. Two unchanged scans are required (normally about one second in total); the host validates the complete change on a worker thread and applies it at a tick boundary. A partial write or invalid rule logs an error and leaves the previous working mod active. No scripts, assets outside those directories, saved state or other profiles are watched.
+
+Color, menu and compatible material additions keep the active grid. Changes to existing material physics, terrain/seed, or the active material-lab setup rebuild the temporary world. Changed compatible reaction rules reset accumulated contact time. Existing model time is preserved unless the session's configured time changes. The watcher is off for startup without a mod, headless/benchmark/legacy modes and any run configured with a persistent world snapshot. Use `--no-reload` to opt out of reloading. An offline run never enables live weather on reload.
