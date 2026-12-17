@@ -39,6 +39,7 @@ fn data_can_change_phase_while_the_engine_owns_movement() {
     let mut w = setup(&data);
     w.step_physics();
     assert_eq!(w.material(3, 5), Some("test:rock"), "reaction is not movement");
+    assert_eq!(w.vertical_velocity_m_per_s(3, 5), None, "legacy settings remain opt-out");
     assert_eq!(w.mass_kg(3, 5), Some(0.6), "mass is positive in the gas phase");
     w.step_physics();
     assert_eq!(w.material(3, 4), Some("test:rock"), "relative density moves the gas");
@@ -77,6 +78,7 @@ fn inertial_motion_accumulates_subcell_distance_and_stops_at_a_wall() {
         w.step_physics();
     }
     assert_eq!(w.material(3, 1), Some("test:grain"), "less than one cell travelled");
+    assert_eq!(w.vertical_velocity_m_per_s(3, 1), Some(3.0));
     for _ in 0..2 {
         w.step_physics();
     }
@@ -98,6 +100,11 @@ fn coarse_ticks_are_bounded_and_bad_motion_parameters_are_rejected() {
     w.place(3, 1, "test:grain", 20.0).unwrap();
     w.step_physics();
     assert_eq!(w.material(3, 3), Some("test:grain"), "traversal costs at most two substeps");
+    assert_eq!(w.vertical_velocity_m_per_s(3, 3), Some(4.0));
+    w.place(3, 4, "test:rock", 20.0).unwrap();
+    w.step_physics();
+    assert_eq!(w.material(3, 3), Some("test:grain"), "a fast parcel cannot tunnel");
+    assert_eq!(w.vertical_velocity_m_per_s(3, 3), Some(0.0));
     data["motion"]["maxCellsPerTick"] = json!(5);
     assert!(load(&data).is_err(), "malformed package cannot schedule unlimited movement");
 }
