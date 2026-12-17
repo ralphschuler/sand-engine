@@ -42,6 +42,12 @@ def plist_contents(version):
     }
 
 
+def require_arch(path, expected):
+    actual = run("xcrun", "lipo", path, "-archs", capture_output=True, text=True).stdout.split()
+    if actual != [expected]:
+        raise RuntimeError(f"Unexpected architectures in {path.name}: {actual}, expected {expected}")
+
+
 def build_app(root, binary, arch, version):
     app = root / APP
     contents = app / "Contents"
@@ -51,11 +57,11 @@ def build_app(root, binary, arch, version):
     resource.mkdir()
     for executable in ("sand-host", "sand-update"):
         source = binary.with_name(executable)
-        run("lipo", "-verify_arch", arch, source)
+        require_arch(source, arch)
         shutil.copy2(source, macos / executable)
     run("xcrun", "swiftc", "-O", "-target", f"{arch}-apple-macos11.0",
         "-framework", "AppKit", "-o", macos / LAUNCHER, MAC_SOURCES / "Launcher.swift")
-    run("lipo", "-verify_arch", arch, macos / LAUNCHER)
+    require_arch(macos / LAUNCHER, arch)
     run(sys.executable, MAC_SOURCES / "make_icon.py", resource / "SandEngine.icns")
     (contents / "Info.plist").write_bytes(plistlib.dumps(plist_contents(version)))
     run("plutil", "-lint", contents / "Info.plist")
