@@ -1,0 +1,38 @@
+{
+  "version": 2,
+  "width": 1280,
+  "height": 400,
+  "background": {
+    "field": "sample:sky",
+    "default": "#26334D"
+  },
+  "circles": [
+    {
+      "x": {
+        "field": "sample:light_x",
+        "default": 430
+      },
+      "y": {
+        "field": "sample:light_y",
+        "default": 132
+      },
+      "radius": 34,
+      "color": "#FFE095"
+    }
+  ],
+  "buttons": [
+    {
+      "id": "evening",
+      "label": "EVENING",
+      "x": 1100,
+      "y": 350,
+      "width": 150,
+      "height": 28,
+      "color": "#43597C"
+    }
+  ],
+  "ambient": {
+    "field": "sample:ambient",
+    "default": 110
+  }
+}

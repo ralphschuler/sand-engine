@@ -1,5 +1,8 @@
 //! Strict data catalog plus deterministic stateful contact rules for v2.
-use crate::{ThermalCatalog, ThermalWorld};
+use crate::{
+    motion_v2::{self, Particle},
+    ThermalCatalog, ThermalWorld,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,7 +46,32 @@ pub struct ElementV2 {
     pub physics: PhysicsV2,
     pub thermal: Value,
     #[serde(default)]
+    pub optics: OpticsV2,
+    #[serde(default)]
     pub fields: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpticsV2 {
+    #[serde(default)]
+    pub opaque: bool,
+    pub emission: Option<EmissionV2>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmissionV2 {
+    pub color: [u8; 3],
+    pub intensity: u8,
+    pub radius: u16,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct VisualCellV2 {
+    pub position: (usize, usize),
+    pub color: [u8; 3],
+    pub optics: OpticsV2,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -165,11 +193,17 @@ struct Package {
     ambient_c: f64,
     tick_seconds: f64,
     cell_volume_m3: f64,
+    #[serde(default = "air_density")]
+    ambient_density_kg_per_m3: f64,
     #[serde(default)]
     fields: BTreeMap<String, Field>,
     elements: BTreeMap<String, ElementV2>,
     #[serde(default)]
     reactions: Vec<Rule>,
+}
+
+fn air_density() -> f64 {
+    1.225
 }
 
 pub struct MaterialCatalogV2 {
@@ -229,6 +263,15 @@ impl MaterialCatalogV2 {
                             "elements.{id}.appearance.colorRange: expected two #RRGGBB colors"
                         )));
                     }
+                }
+                if element
+                    .optics
+                    .emission
+                    .is_some_and(|e| !(1..=64).contains(&e.radius))
+                {
+                    return Err(bad(format!(
+                        "elements.{id}.optics.emission.radius: expected 1–64"
+                    )));
                 }
                 let mut properties = element
                     .thermal
@@ -315,6 +358,13 @@ impl MaterialCatalogV2 {
         .map_err(|e: io::Error| bad(format!("{path}: {e}")))
     }
 
+    pub fn ambient_c(&self) -> f64 {
+        self.package.ambient_c
+    }
+    pub fn tick_seconds(&self) -> f64 {
+        self.package.tick_seconds
+    }
+
     pub fn element(&self, id: &str) -> Option<&ElementV2> {
         self.package.elements.get(id)
     }
@@ -324,6 +374,8 @@ struct CellState {
     element: usize,
     /// Only non-default values take per-cell space.
     overrides: Option<Box<FieldMap>>,
+    slip_credit: f64,
+    shade: u8,
 }
 
 pub struct MaterialWorld {
@@ -336,6 +388,10 @@ pub struct MaterialWorld {
     pairs: BTreeMap<(usize, usize), Vec<usize>>,
     exposure: BTreeMap<(Point, Point, usize), u64>,
     tick_seconds: f64,
+    size: Point,
+    ambient_density: f64,
+    cell_volume_m3: f64,
+    tick: u64,
 }
 
 impl MaterialWorld {
@@ -345,6 +401,8 @@ impl MaterialWorld {
             fields,
             reactions,
             tick_seconds,
+            cell_volume_m3,
+            ambient_density_kg_per_m3,
             ..
         } = catalog.package;
         let elements: Vec<_> = elements.into_iter().collect();
@@ -370,16 +428,24 @@ impl MaterialWorld {
             pairs,
             exposure: BTreeMap::new(),
             tick_seconds,
+            size: (width, height),
+            ambient_density: ambient_density_kg_per_m3,
+            cell_volume_m3,
+            tick: 0,
         })
     }
 
     pub fn place(&mut self, x: usize, y: usize, id: &str, temperature_c: f64) -> io::Result<()> {
         self.thermal.place(x, y, id, temperature_c)?;
+        let mut shade_seed =
+            (x as u32).wrapping_mul(0x9e3779b9) ^ (y as u32).wrapping_mul(0x85ebca6b) ^ 0xa53c91d7;
         self.cells.insert(
             (x, y),
             CellState {
                 element: self.ids[id],
                 overrides: None,
+                slip_credit: 0.0,
+                shade: crate::random_index(&mut shade_seed, 256) as u8,
             },
         );
         Ok(())
@@ -438,6 +504,152 @@ impl MaterialWorld {
                 .get_or_insert_with(Default::default)
                 .insert(id.into(), value);
         }
+    }
+
+    pub fn visual_cells(&self) -> impl Iterator<Item = VisualCellV2> + '_ {
+        self.cells.iter().map(|(&position, cell)| {
+            let e = &self.elements[cell.element].1;
+            let color = e.appearance.as_ref().map_or([180, 180, 180], |appearance| {
+                let rgb = |s: &str| u32::from_str_radix(&s[1..], 16).expect("appearance validated");
+                let (low, high) = (
+                    rgb(&appearance.color_range[0]),
+                    rgb(&appearance.color_range[1]),
+                );
+                [16, 8, 0].map(|shift| {
+                    let a = (low >> shift) & 255;
+                    let b = (high >> shift) & 255;
+                    ((a * (255 - u32::from(cell.shade)) + b * u32::from(cell.shade) + 127) / 255)
+                        as u8
+                })
+            });
+            VisualCellV2 {
+                position,
+                color,
+                optics: e.optics,
+            }
+        })
+    }
+
+    pub fn mass_kg(&self, x: usize, y: usize) -> Option<f64> {
+        self.particle((x, y))
+            .map(|p| p.density * self.cell_volume_m3)
+    }
+
+    fn particle(&self, pos: Point) -> Option<Particle> {
+        let cell = self.cells.get(&pos)?;
+        let properties = &self.elements[cell.element].1;
+        Some(Particle {
+            behavior: properties.behavior,
+            density: properties.physics.density_kg_per_m3,
+            friction: properties.physics.friction,
+        })
+    }
+
+    fn offset(&self, p: Point, dx: isize, dy: isize) -> Option<Point> {
+        let shifted = (p.0.checked_add_signed(dx)?, p.1.checked_add_signed(dy)?);
+        (shifted.0 < self.size.0 && shifted.1 < self.size.1).then_some(shifted)
+    }
+
+    fn eligible_motion(
+        &self,
+        target: Point,
+        moving: Particle,
+        dy: isize,
+        moved: &BTreeSet<Point>,
+    ) -> bool {
+        !moved.contains(&target)
+            && self
+                .particle(target)
+                .is_none_or(|other| motion_v2::displaces(moving, other, dy))
+    }
+
+    fn relocate(&mut self, a: Point, b: Point) {
+        let Some(from) = self.cells.remove(&a) else {
+            return;
+        };
+        let to = self.cells.remove(&b);
+        self.cells.insert(b, from);
+        if let Some(to) = to {
+            self.cells.insert(a, to);
+            self.thermal.swap_occupied(a, b);
+        } else {
+            self.thermal
+                .move_cell(a, b)
+                .expect("movement bounds and occupancy validated");
+        }
+    }
+
+    /// Advance material motion, heat and contact reactions in a fixed order.
+    /// The v1 grid and contact-only step remain independent.
+    pub fn step_physics(&mut self) {
+        self.tick = self.tick.wrapping_add(1);
+        let reverse = self.tick & 1 == 0;
+        let mut candidates: Vec<_> = self
+            .cells
+            .keys()
+            .filter_map(|&p| {
+                let d = motion_v2::direction(self.particle(p)?, self.ambient_density);
+                (d != 0).then_some((p, d))
+            })
+            .collect();
+        candidates.sort_unstable_by_key(|&(p, d)| {
+            (
+                d,
+                if d > 0 { self.size.1 - p.1 } else { p.1 },
+                if reverse { self.size.0 - p.0 } else { p.0 },
+            )
+        });
+        let mut moved = BTreeSet::new();
+        for (src, dy) in candidates {
+            if moved.contains(&src) {
+                continue;
+            }
+            let Some(p) = self.particle(src) else {
+                continue;
+            };
+            let vertical = self.offset(src, 0, dy);
+            let mut destination = vertical.filter(|&pos| self.eligible_motion(pos, p, dy, &moved));
+            if destination.is_none() {
+                let rate = motion_v2::slip_rate(p, vertical.and_then(|pos| self.particle(pos)));
+                let cell = self.cells.get_mut(&src).expect("candidate exists");
+                // A fully static contact consumes any residual slide credit.
+                cell.slip_credit = if rate == 0.0 {
+                    0.0
+                } else {
+                    (cell.slip_credit + rate).min(1.0)
+                };
+                if cell.slip_credit >= 1.0 {
+                    let directions = if reverse { [1, -1] } else { [-1, 1] };
+                    destination = directions.into_iter().find_map(|dx| {
+                        self.offset(src, dx, dy)
+                            .filter(|&pos| self.eligible_motion(pos, p, dy, &moved))
+                    });
+                    if destination.is_none()
+                        && matches!(p.behavior, Behavior::Liquid | Behavior::Gas)
+                    {
+                        destination = directions.into_iter().find_map(|dx| {
+                            self.offset(src, dx, 0)
+                                .filter(|&pos| self.eligible_motion(pos, p, 0, &moved))
+                        });
+                    }
+                    if destination.is_some() {
+                        self.cells
+                            .get_mut(&src)
+                            .expect("candidate exists")
+                            .slip_credit = 0.0;
+                    }
+                }
+            }
+            if let Some(dst) = destination {
+                self.relocate(src, dst);
+                moved.extend([src, dst]);
+            }
+        }
+        if !moved.is_empty() {
+            self.exposure
+                .retain(|(a, b, _), _| !moved.contains(a) && !moved.contains(b));
+        }
+        self.step();
     }
 
     /// Advance thermal fields, then evaluate contacts against a snapshot.
