@@ -140,3 +140,31 @@ load error. The scheduler evaluates at most 16 scripted contacts per tick,
 rotating through candidates under load; ordinary JSON reactions do not
 consume that budget. Core files are loaded at startup. This does not turn
 the existing scene hot reload into Core hot reload.
+
+
+A scripted rule may also list `"pixelEdits": ["color", "massKg", "friction", "fields"]`
+(or any subset). Use the same handler protocol, returning a single
+`<core-mod-id>:pixel` map instead of the simple outcome string:
+
+```rhai
+#{ "material-demo:pixel": #{
+    color: [18, 52, 86],
+    massKg: 0.000003,
+    friction: 0.2
+} }
+```
+
+All keys are optional; include `outcome` in the same map to select a
+declared material/field outcome and edit the resulting cell. A rule with
+only pixel edits does not need named outcomes. RGB components are integers
+0–255 and are shaded by normal lighting. Friction must be 0–1. Mass in kg
+is divided by the fixed cell volume and the resulting density must be
+0.01–100,000 kg/m³; it affects displacement/buoyancy and heat capacity.
+Changing mass keeps the current temperature at the instant of the change
+(as if material were added or removed at the cell's temperature). The
+`fields` map only accepts fields declared on the resulting material, with
+their original types and bounds. If any part is undeclared or invalid,
+the entire proposal is rejected. Changes affect only the target cell and
+travel with it. Changing material type resets its prior RGB and physical
+overrides before applying the new proposal. These rules do not change
+every other pixel of a material and do not give scripts direct world access.

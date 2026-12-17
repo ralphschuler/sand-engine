@@ -94,15 +94,19 @@ impl CoreWorld {
     pub fn step(&mut self) {
         if let Some(scripts) = &self.contact_scripts {
             let outcome_key = format!("{}:outcome", scripts.id());
+            let pixel_key = format!("{}:pixel", scripts.id());
             self.world.step_physics_with_contact_scripts(|event, input| {
                 let writes = scripts.dispatch(event, input).ok()?;
                 let [write] = writes.as_slice() else {
                     return None;
                 };
-                if write.key != outcome_key {
-                    return None;
+                if write.key == outcome_key && write.value.is_string()
+                    || write.key == pixel_key && write.value.is_object()
+                {
+                    Some(write.value.clone())
+                } else {
+                    None
                 }
-                write.value.as_str().map(str::to_owned)
             });
         } else {
             self.world.step_physics();

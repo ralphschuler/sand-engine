@@ -96,7 +96,7 @@ fn script_changes_pixel_color_and_mass_used_for_buoyancy_atomically() {
     }}"#).unwrap();
     fs::write(scene_root.join("scripts/light.rhai"), "fn light(e) { #{} }").unwrap();
     fs::write(scene_root.join("scene.json"), r##"{"version":2,"width":8,"height":3,
-        "background":"#000000","ambient":{"default":255}}"##).unwrap();
+        "background":"#000000","ambient":255}"##).unwrap();
     fs::write(scene_root.join("world.json"), r#"{"version":2,"width":8,"height":3,"particles":[
         {"x":2,"y":1,"element":"core:gas"}, {"x":3,"y":0,"element":"core:activator"},
         {"x":5,"y":1,"element":"core:gas"}, {"x":6,"y":0,"element":"core:activator","temperatureC":40}

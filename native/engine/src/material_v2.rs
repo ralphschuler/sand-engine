@@ -1,6 +1,7 @@
 //! Strict data catalog plus deterministic stateful contact rules for v2.
 use crate::{
     motion_v2::{self, Particle},
+    thermal::DENSITY_RANGE,
     ThermalCatalog, ThermalWorld,
 };
 use serde::Deserialize;
@@ -11,7 +12,7 @@ use std::io;
 type Point = (usize, usize);
 type FieldMap = BTreeMap<String, Value>;
 type Contact = (Point, Point, usize);
-type ContactScript<'a> = dyn FnMut(&str, Value) -> Option<String> + 'a;
+type ContactScript<'a> = dyn FnMut(&str, Value) -> Option<Value> + 'a;
 const MAX_SCRIPTED_CONTACTS_PER_TICK: usize = 16;
 const TEMPERATURE: &str = "core:temperatureC";
 const CARDINALS: [(isize, isize); 4] = [(-1, 0), (0, -1), (0, 1), (1, 0)];
@@ -165,6 +166,33 @@ enum Event {
     Contact,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
+#[serde(rename_all = "camelCase")]
+enum PixelEdit {
+    Color,
+    MassKg,
+    Friction,
+    Fields,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ContactDecision {
+    outcome: Option<String>,
+    color: Option<[u8; 3]>,
+    mass_kg: Option<f64>,
+    friction: Option<f64>,
+    #[serde(default)]
+    fields: FieldMap,
+}
+
+#[derive(Default)]
+struct PixelOverrides {
+    color: Option<[u8; 3]>,
+    density: Option<f64>,
+    friction: Option<f64>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Rule {
@@ -182,6 +210,8 @@ struct Rule {
     script_event: Option<String>,
     #[serde(default)]
     outcomes: BTreeMap<String, Effect>,
+    #[serde(default)]
+    pixel_edits: BTreeSet<PixelEdit>,
 }
 
 impl Rule {
@@ -327,17 +357,18 @@ impl MaterialCatalogV2 {
                     return Err(key("unknown neighbor"));
                 }
                 let static_rule =
-                    rule.result.is_some() && rule.script_event.is_none() && rule.outcomes.is_empty();
+                    rule.result.is_some() && rule.script_event.is_none() && rule.outcomes.is_empty() && rule.pixel_edits.is_empty();
                 let scripted_rule = rule.result.is_none()
                     && rule.script_event.as_deref().is_some_and(|event| {
                         event.starts_with("contact.")
                             && event.len() <= 120
                             && event.split('.').all(|part| name_ok(&format!("event:{part}")))
                     })
-                    && (1..=16).contains(&rule.outcomes.len())
+                    && rule.outcomes.len() <= 16
+                    && (!rule.outcomes.is_empty() || !rule.pixel_edits.is_empty())
                     && rule.outcomes.keys().all(|id| name_ok(&format!("outcome:{id}")));
                 if !static_rule && !scripted_rule {
-                    return Err(key("expected result or scriptEvent with 1–16 named outcomes"));
+                    return Err(key("expected result or scriptEvent with named outcomes or pixelEdits"));
                 }
                 for (id, cond) in &rule.when {
                     let ok = if id == TEMPERATURE {
@@ -409,6 +440,7 @@ struct CellState {
     element: usize,
     /// Only non-default values take per-cell space.
     overrides: Option<Box<FieldMap>>,
+    pixel: Option<Box<PixelOverrides>>,
     slip_credit: f64,
     shade: u8,
 }
@@ -481,6 +513,7 @@ impl MaterialWorld {
             CellState {
                 element: self.ids[id],
                 overrides: None,
+                pixel: None,
                 slip_credit: 0.0,
                 shade: crate::random_index(&mut shade_seed, 256) as u8,
             },
@@ -546,7 +579,7 @@ impl MaterialWorld {
     pub fn visual_cells(&self) -> impl Iterator<Item = VisualCellV2> + '_ {
         self.cells.iter().map(|(&position, cell)| {
             let e = &self.elements[cell.element].1;
-            let color = e.appearance.as_ref().map_or([180, 180, 180], |appearance| {
+            let color = cell.pixel.as_ref().and_then(|pixel| pixel.color).unwrap_or_else(|| e.appearance.as_ref().map_or([180, 180, 180], |appearance| {
                 let rgb = |s: &str| u32::from_str_radix(&s[1..], 16).expect("appearance validated");
                 let (low, high) = (
                     rgb(&appearance.color_range[0]),
@@ -558,7 +591,7 @@ impl MaterialWorld {
                     ((a * (255 - u32::from(cell.shade)) + b * u32::from(cell.shade) + 127) / 255)
                         as u8
                 })
-            });
+            }));
             VisualCellV2 {
                 position,
                 color,
@@ -577,8 +610,12 @@ impl MaterialWorld {
         let properties = &self.elements[cell.element].1;
         Some(Particle {
             behavior: properties.behavior,
-            density: properties.physics.density_kg_per_m3,
-            friction: properties.physics.friction,
+            density: cell
+                .pixel.as_ref().and_then(|pixel| pixel.density)
+                .unwrap_or(properties.physics.density_kg_per_m3),
+            friction: cell
+                .pixel.as_ref().and_then(|pixel| pixel.friction)
+                .unwrap_or(properties.physics.friction),
         })
     }
 
@@ -627,7 +664,7 @@ impl MaterialWorld {
     /// Hosts get a read-only contact snapshot, never a mutable world handle.
     pub fn step_physics_with_contact_scripts(
         &mut self,
-        mut choose: impl FnMut(&str, Value) -> Option<String>,
+        mut choose: impl FnMut(&str, Value) -> Option<Value>,
     ) {
         self.advance_motion();
         self.step_contacts(Some(&mut choose));
@@ -720,14 +757,70 @@ impl MaterialWorld {
             "position": p,
             "element": id,
             "temperatureC": self.thermal.temperature_c(p.0, p.1),
+            "massKg": self.mass_kg(p.0, p.1),
+            "friction": self.particle(p).map(|p| p.friction),
             "fields": fields,
         })
+    }
+
+    fn validate_decision(&self, rule: &Rule, p: Point, raw: Value) -> Option<ContactDecision> {
+        let decision: ContactDecision = match raw {
+            Value::String(outcome) => ContactDecision { outcome: Some(outcome), ..Default::default() },
+            value => serde_json::from_value(value).ok()?,
+        };
+        let effect = match decision.outcome.as_deref() {
+            Some(name) => Some(rule.outcomes.get(name)?),
+            None => None,
+        };
+        let mut element = self.cells.get(&p)?.element;
+        if let Some(replacement) = effect.and_then(|e| e.replace_target_with.as_ref()) {
+            element = *self.ids.get(replacement)?;
+        }
+        let material = &self.elements.get(element)?.1;
+        let edits = &rule.pixel_edits;
+        let has_patch = decision.color.is_some() || decision.mass_kg.is_some()
+            || decision.friction.is_some() || !decision.fields.is_empty();
+        if (effect.is_none() && !has_patch)
+            || (decision.color.is_some() && !edits.contains(&PixelEdit::Color))
+            || decision.mass_kg.is_some_and(|mass| {
+                !edits.contains(&PixelEdit::MassKg)
+                    || !DENSITY_RANGE.contains(&(mass / self.cell_volume_m3))
+            })
+            || decision.friction.is_some_and(|friction| {
+                !edits.contains(&PixelEdit::Friction) || !(0.0..=1.0).contains(&friction)
+            })
+            || (!decision.fields.is_empty() && !edits.contains(&PixelEdit::Fields))
+            || decision.fields.iter().any(|(id, value)| {
+                !material.fields.contains(id)
+                    || !self.fields.get(id).is_some_and(|field| field.accepts(value))
+            })
+        {
+            return None;
+        }
+        Some(decision)
+    }
+
+    fn apply_pixel(&mut self, p: Point, decision: ContactDecision) {
+        let density = decision.mass_kg.map(|mass| mass / self.cell_volume_m3);
+        if decision.color.is_some() || density.is_some() || decision.friction.is_some() {
+            let cell = self.cells.get_mut(&p).expect("existing reaction target");
+            let pixel = cell.pixel.get_or_insert_with(Default::default);
+            pixel.color = decision.color.or(pixel.color);
+            pixel.density = density.or(pixel.density);
+            pixel.friction = decision.friction.or(pixel.friction);
+            if let Some(mass) = decision.mass_kg {
+                self.thermal.set_mass_kg(p, mass);
+            }
+        }
+        for (id, value) in decision.fields {
+            self.set(p, &id, value);
+        }
     }
 
     fn step_contacts(&mut self, choose: Option<&mut ContactScript<'_>>) {
         self.thermal.step();
         let mut elapsed = std::mem::take(&mut self.exposure);
-        let mut eligible = BTreeMap::<Point, (usize, Option<String>)>::new();
+        let mut eligible = BTreeMap::<Point, (usize, Option<ContactDecision>)>::new();
         // Keep only the next call budget and a prefix to wrap to. The cursor
         // advances across ticks even when a script vetoes every contact.
         let mut after_cursor = Vec::new();
@@ -797,21 +890,24 @@ impl MaterialWorld {
                     "target": self.contact_snapshot(p),
                     "neighbor": self.contact_snapshot(q),
                 });
-                if let Some(outcome) = choose(event, input).filter(|name| rule.outcomes.contains_key(name)) {
-                    eligible.insert(p, (i, Some(outcome)));
+                if let Some(decision) =
+                    choose(event, input).and_then(|raw| self.validate_decision(rule, p, raw))
+                {
+                    eligible.insert(p, (i, Some(decision)));
                 }
             }
         }
-        for (p, (winner, outcome)) in eligible {
+        for (p, (winner, decision)) in eligible {
             let rule = &self.rules[winner];
-            let effect = rule.effect(outcome.as_deref()).expect("validated outcome");
-            let after = effect.set_fields.clone();
-            if let Some(id) = &effect.replace_target_with {
+            let effect = rule.effect(decision.as_ref().and_then(|d| d.outcome.as_deref()));
+            let after = effect.map(|effect| effect.set_fields.clone()).unwrap_or_default();
+            if let Some(id) = effect.and_then(|effect| effect.replace_target_with.as_ref()) {
                 let element = self.ids[id];
                 let cell = self.cells.get_mut(&p).expect("existing reaction target");
                 if cell.element != element {
                     self.thermal.replace_material(p, id);
                     cell.element = element;
+                    cell.pixel = None;
                     let keep = &self.elements[element].1.fields;
                     if let Some(fields) = cell.overrides.as_mut() {
                         fields.retain(|k, _| keep.contains(k));
@@ -824,6 +920,9 @@ impl MaterialWorld {
             }
             for (id, value) in after {
                 self.set(p, &id, value);
+            }
+            if let Some(decision) = decision {
+                self.apply_pixel(p, decision);
             }
         }
     }
