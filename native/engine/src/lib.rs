@@ -21,3 +21,6 @@ pub use material_v2::{
 };
 
 mod motion_v2;
+
+mod light;
+pub use light::{LightEmitter, LightField, MAX_LIGHT_EMITTERS, MAX_LIGHT_RADIUS};
