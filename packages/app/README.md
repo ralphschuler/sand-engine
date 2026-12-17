@@ -187,3 +187,29 @@ the entire proposal is rejected. Changes affect only the target cell and
 travel with it. Changing material type resets its prior RGB and physical
 overrides before applying the new proposal. These rules do not change
 every other pixel of a material and do not give scripts direct world access.
+
+## Vulkan-Labor
+
+Aus dem Workspace auf macOS mit Homebrew starten. Vulkan läuft über MoltenVK.
+Unter Linux mit Vulkan-Treiber die beiden Umgebungsvariablen und brew weglassen.
+
+```sh
+brew install molten-vk vulkan-loader
+cargo build --locked -p sand-host --features gpu-lab --example heat_gpu
+DYLD_LIBRARY_PATH="$(brew --prefix)/lib" \
+VK_DRIVER_FILES="$(brew --prefix molten-vk)/etc/vulkan/icd.d/MoltenVK_icd.json" \
+target/debug/examples/heat_gpu packages/mods/example/core/materials.json example:sand example:stone
+```
+
+Der Versuch kompiliert beim Laden einen WGSL-Kernel mit zwei numerischen
+Koeffizienten aus einem validierten Materialpaar. Drei unabhängige Paare
+tauschen für einen Tick Wärme aus. Der Vertex-Shader liest denselben Puffer
+und zeichnet sechs Punkte in eine RGBA-Textur. Erst danach liest der Test
+Temperaturen und Pixel zur Kontrolle zurück. Er verlangt Vulkan und prüft
+gegen die CPU mit 0,00001 °C Toleranz und einer Farbstufe Abweichung.
+
+Nur für reine Wärmeleitung ohne Strahlung oder Reaktionen verwenden.
+Der normale Fensterpfad bleibt separat. Für ganze Welten erst Materialtabellen
+und getrennte Lese- und Schreibpuffer mit Konfliktauflösung testen. Keine
+Pipeline pro Materialkombination anlegen. Beim Reload nur geänderte Varianten
+neu kompilieren und erst nach erfolgreicher Validierung austauschen.
