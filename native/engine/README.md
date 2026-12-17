@@ -50,11 +50,13 @@ verknüpft namensbasierte Elementdefinitionen, thermische Parameter, typisierte
 Zellfelder und Kontaktregeln. Farben, Reibung, Dichte und Verhalten sind
 Materialdaten; Temperatur und eigene Felder tragen die Zellen. Zahlenfelder
 haben Einheit, Standard und Grenzen; Boolean-Felder einen Standard. Es wird
-nur vom Standard abweichender Zustand pro Zelle gespeichert. Reibung,
-Porosität, Farbe und Verhalten sind beschriebene Parameter; dieser Scope
-bindet sie noch nicht an Bewegung, Darstellung oder Flüssigkeitstransport.
+nur vom Standard abweichender Farb-, Material- und Feldzustand pro Zelle
+gespeichert. Verhalten, Dichte und Reibung wirken auf die native Bewegung;
+Porosität wird validiert, aber hier noch nicht für Flüssigkeitstransport
+verwendet.
 
-`MaterialWorld` wendet erst Wärme, dann Kontaktreaktionen an. Eine Regel
+Bei `step_physics` berechnet `MaterialWorld` zuerst Bewegung, dann Wärme
+und Kontaktreaktionen. `step` lässt die Bewegung aus. Eine Regel
 nennt Zielmaterial, kardinal angrenzendes Material, optionale Feldbedingungen,
 Wartezeit und Ergebnis. Die Wartezeit zählt nur unterbrechungsfreien Kontakt,
 bei gleicher Position und erfüllten Bedingungen. Pro Ziel gewinnt die
@@ -68,6 +70,65 @@ Reaktionsmodell.
 cargo test --manifest-path native/Cargo.toml -p sand-engine --test material_v2 --locked
 ```
 
-Der v2-Katalog ist ein opt-in Bibliotheksvertrag. Der alte Fenster-Host nutzt
-ihn noch nicht. Rhai, frei komponierbare Eingabeereignisse und
-Feuchtigkeitsdiffusion sind nicht Teil dieses PRs.
+Der v2-Katalog ist ein opt-in Bibliotheksvertrag, den der v2-Fensterhost
+mit einem separaten Materialmod nutzt. Der alte Host und die alten
+Spielstände bleiben unabhängig.
+
+## Native Zellbewegung mit Geschwindigkeit
+
+Ein JSON-Paket kann für `MaterialWorld` ein optionales Bewegungsmodell aktivieren:
+
+```json
+{
+  "motion": {
+    "gravityMPerS2": 9.81,
+    "dragPerSecond": 0.6,
+    "maxCellsPerTick": 2
+  }
+}
+```
+
+Ohne diesen Abschnitt bleiben die bisherigen Bewegungsregeln aktiv.
+Mit ihm integriert die Engine vertikale Geschwindigkeit pro fester
+Zeitstufe, übernimmt Restwege unterhalb einer Zellkante und prüft jeden
+durchquerten Zellplatz einzeln. Die Zellkante folgt aus
+`cellVolumeM3`; `tickSeconds` ist der feste Zeitschritt. Die
+Geschwindigkeit in m/s (positiv nach unten) lässt sich optional mit
+`vertical_velocity_m_per_s(x, y)` auslesen. Ein blockierter Weg stoppt
+den vertikalen Impuls; danach kann die Zelle gemäß der gemeinsamen
+Kontaktreibung abrutschen. Die Voreinstellung des Atmosphärenfelds ist
+`ambientDensityKgPerM3 = 1.225`. Ein dichteres Gas sinkt, ein leichteres
+steigt. Körner und Flüssigkeit fallen unter Schwerkraft; feste Zellen
+bleiben liegen.
+
+Ein Kontakt kann ohne Skript nur die Eigenschaften einer Zelle ändern:
+
+```json
+{
+  "id": "core:breakdown",
+  "on": "contact",
+  "target": "core:stone",
+  "neighbor": "core:hot",
+  "when": {"core:temperatureC": {"min": 800}},
+  "afterSeconds": 0.5,
+  "result": {"setMotion": {"phase": "gas", "densityKgPerM3": 0.6, "friction": 0.05}}
+}
+```
+
+Das ist eine Beispielregel, keine reale Stoffumwandlung bei 800 °C.
+Die Regel verändert zunächst nur Zellwerte, nicht den Rasterplatz oder
+die Element-ID. Erst der nächste Bewegungsschritt setzt die neuen Werte
+um. Mit `pixelEdits: ["phase", "massKg"]` darf ein Core-Rhai-Handler
+dieselben Materialwerte vorschlagen, aber keine Koordinaten setzen. Die
+Masse bleibt positiv; Dichte und Masse sind über das feste Zellvolumen
+verbunden. Eine deklarierte Änderung von Masse oder Phase bilanziert
+keine chemischen Reaktionsprodukte. Für andere Farbe, Licht oder
+thermische Leitfähigkeit kann eine Regel weiterhin den Materialtyp
+ersetzen.
+
+Die Grenzen sind 0–50 für Schwerkraft in m/s² und Dämpfung in 1/s sowie
+1–4 benachbarte Traversal-Schritte pro Zelle und Tick. Die geordnete
+Auflösung ist zellbasiert, ohne Druckfeld, vollständige Impulsübertragung
+oder GPU-Solver. Der Motion-Pass ruft keine Skripte auf; dessen Kosten
+sind dennoch nicht automatisch geringer als beim alten Modell.
+Framerate oder Hardwarebeschleunigung sind damit nicht nachgewiesen.
