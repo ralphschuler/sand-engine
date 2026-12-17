@@ -25,6 +25,7 @@ pub(crate) fn entries(dir: &Path) -> io::Result<Vec<String>> {
 }
 
 /// A JSON-only mod root and, optionally, one named profile layered over it.
+#[derive(Clone)]
 pub(crate) struct Home {
     base: std::path::PathBuf,
     overlay: Option<std::path::PathBuf>,
@@ -177,4 +178,48 @@ pub(crate) fn read(root: &Path, name: &str) -> io::Result<Vec<u8>> {
         return Err(io::Error::other("invalid JSON resource name or size"));
     }
     Ok(bytes)
+}
+
+/// A cheap content-source identity for the development reloader. App write areas
+/// such as cache/ and state/ are deliberately excluded.
+#[derive(PartialEq, Eq)]
+pub(crate) struct Revision(Vec<(std::path::PathBuf, u64, std::time::SystemTime, u64)>);
+
+impl Home {
+    pub(crate) fn revision(&self) -> io::Result<Revision> {
+        let mut files = vec![self.base.join("mod.json")];
+        for group in ["core", "modules"] {
+            for dir in self.dirs(group) {
+                if dir.try_exists()? {
+                    files.extend(
+                        entries(&dir)?
+                            .into_iter()
+                            .filter(|name| valid_json_name(name))
+                            .map(|name| dir.join(name)),
+                    );
+                }
+            }
+        }
+        let mut marks = Vec::new();
+        for path in files {
+            match path.symlink_metadata() {
+                Ok(m) if m.is_file() => {
+                    #[cfg(unix)]
+                    let ino = std::os::unix::fs::MetadataExt::ino(&m);
+                    #[cfg(not(unix))]
+                    let ino = 0;
+                    marks.push((path, m.len(), m.modified()?, ino));
+                }
+                Ok(_) => {
+                    return Err(io::Error::other(format!(
+                        "{} is not a regular JSON file",
+                        path.file_name().unwrap_or_default().to_string_lossy()
+                    )))
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(Revision(marks))
+    }
 }
