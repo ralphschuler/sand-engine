@@ -1,0 +1,142 @@
+//! Bounded lumped-element electrical transport. No circuit is connected to the
+//! material world implicitly. Each node represents capacitance and charge.
+use std::{collections::BTreeMap, io};
+
+fn invalid(message: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, message)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ElectricalNode {
+    capacitance: f64,
+    charge: f64,
+}
+impl ElectricalNode {
+    /// A finite capacitor with capacitance in farads and initial voltage in volts.
+    pub fn new(capacitance: f64, voltage: f64) -> io::Result<Self> {
+        if !capacitance.is_finite()
+            || !(1e-6..=1e6).contains(&capacitance)
+            || !voltage.is_finite()
+            || !(-1e6..=1e6).contains(&voltage)
+        {
+            return Err(invalid("capacitance or voltage is outside supported range"));
+        }
+        Ok(Self {
+            capacitance,
+            charge: capacitance * voltage,
+        })
+    }
+}
+
+/// Passive resistive connections between capacitors. Each step reads a voltage
+/// snapshot, transfers charge simultaneously and records dissipated joules.
+pub struct ElectricalNetwork {
+    dt: f64,
+    nodes: Vec<ElectricalNode>,
+    edges: BTreeMap<(usize, usize), (f64, f64)>,
+    heat: f64,
+}
+impl ElectricalNetwork {
+    pub fn new(dt: f64) -> io::Result<Self> {
+        if !dt.is_finite() || !(1e-6..=1.0).contains(&dt) {
+            return Err(invalid("invalid tick duration"));
+        }
+        Ok(Self {
+            dt,
+            nodes: Vec::new(),
+            edges: BTreeMap::new(),
+            heat: 0.0,
+        })
+    }
+    pub fn add_node(&mut self, node: ElectricalNode) -> io::Result<usize> {
+        if self.nodes.len() >= 65536 {
+            return Err(invalid("node limit reached"));
+        }
+        let id = self.nodes.len();
+        self.nodes.push(node);
+        Ok(id)
+    }
+    pub fn connect(&mut self, a: usize, b: usize, resistance: f64) -> io::Result<()> {
+        self.connect_breakdown(a, b, resistance, 0.0)
+    }
+    /// A gap conducts for this tick when the absolute voltage difference
+    /// reaches its breakdown voltage. Plasma lifetime is not modeled here.
+    pub fn connect_breakdown(
+        &mut self,
+        a: usize,
+        b: usize,
+        resistance: f64,
+        breakdown_v: f64,
+    ) -> io::Result<()> {
+        let key = (a.min(b), a.max(b));
+        if a == b
+            || b >= self.nodes.len()
+            || a >= self.nodes.len()
+            || !resistance.is_finite()
+            || !(1e-6..=1e12).contains(&resistance)
+            || !breakdown_v.is_finite()
+            || !(0.0..=2e6).contains(&breakdown_v)
+            || self.edges.contains_key(&key)
+            || self.edges.len() >= 262144
+        {
+            return Err(invalid("invalid or duplicate connection"));
+        }
+        self.edges.insert(key, (resistance, breakdown_v));
+        Ok(())
+    }
+    pub fn disconnect(&mut self, a: usize, b: usize) -> bool {
+        self.edges.remove(&(a.min(b), a.max(b))).is_some()
+    }
+    pub fn voltage(&self, id: usize) -> Option<f64> {
+        self.nodes.get(id).map(|n| n.charge / n.capacitance)
+    }
+    pub fn charge_c(&self, id: usize) -> Option<f64> {
+        self.nodes.get(id).map(|n| n.charge)
+    }
+    pub fn stored_energy_j(&self) -> f64 {
+        self.nodes
+            .iter()
+            .map(|n| n.charge * n.charge / (2.0 * n.capacitance))
+            .sum()
+    }
+    pub fn heat_j(&self) -> f64 {
+        self.heat
+    }
+    pub fn step(&mut self) {
+        let mut conductance = vec![0.0; self.nodes.len()];
+        for (&(a, b), &(r, threshold)) in &self.edges {
+            if (self.voltage(a).unwrap() - self.voltage(b).unwrap()).abs() < threshold {
+                continue;
+            }
+            conductance[a] += 1.0 / r;
+            conductance[b] += 1.0 / r;
+        }
+        // A shared timestep bound makes every updated voltage a convex mixture
+        // of its previous value and its neighbours, preventing overshoot.
+        let scale = self
+            .nodes
+            .iter()
+            .zip(&conductance)
+            .fold(1.0_f64, |s, (n, g)| {
+                if *g > 0.0 {
+                    s.min(n.capacitance / (2.0 * self.dt * g))
+                } else {
+                    s
+                }
+            });
+        let before = self.stored_energy_j();
+        let mut delta = vec![0.0; self.nodes.len()];
+        for (&(a, b), &(r, threshold)) in &self.edges {
+            if (self.voltage(a).unwrap() - self.voltage(b).unwrap()).abs() < threshold {
+                continue;
+            }
+            let q = (self.voltage(a).unwrap() - self.voltage(b).unwrap()) / r * self.dt * scale;
+            delta[a] -= q;
+            delta[b] += q;
+        }
+        for (n, d) in self.nodes.iter_mut().zip(delta) {
+            n.charge += d;
+        }
+        self.heat += (before - self.stored_energy_j()).max(0.0);
+    }
+}
