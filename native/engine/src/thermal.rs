@@ -8,6 +8,7 @@ type Point = (usize, usize);
 const MIN_C: f64 = -273.15;
 const MAX_C: f64 = 20_000.0;
 const MAX_RANGE: usize = 32;
+pub(crate) const DENSITY_RANGE: std::ops::RangeInclusive<f64> = 0.01..=100_000.0;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -103,7 +104,7 @@ impl ThermalMaterial {
             return Err(bad(format!("materials.{id}: expected namespace:name")));
         }
         let numbers = [
-            ("densityKgPerM3", self.density_kg_per_m3, 0.01..=100_000.0),
+            ("densityKgPerM3", self.density_kg_per_m3, DENSITY_RANGE),
             (
                 "specificHeatJPerKgK",
                 self.specific_heat_j_per_kg_k,
@@ -139,6 +140,8 @@ impl ThermalMaterial {
 struct Sample {
     material: usize,
     temperature_c: f64,
+    // Zero denotes the material's default positive heat capacity.
+    capacity_override: f64,
 }
 
 pub struct ThermalWorld {
@@ -211,6 +214,7 @@ impl ThermalWorld {
             Sample {
                 material,
                 temperature_c,
+                capacity_override: 0.0,
             },
         );
         if self.materials[material].radiation.is_some() {
@@ -255,10 +259,9 @@ impl ThermalWorld {
 
     pub(crate) fn replace_material(&mut self, pos: Point, id: &str) {
         let idx = self.ids[id];
-        self.cells
-            .get_mut(&pos)
-            .expect("checked reaction position")
-            .material = idx;
+        let cell = self.cells.get_mut(&pos).expect("checked reaction position");
+        cell.material = idx;
+        cell.capacity_override = 0.0;
         if self.materials[idx].radiation.is_some() {
             self.emitters.insert(pos);
         } else {
@@ -267,11 +270,25 @@ impl ThermalWorld {
         self.active.insert(pos);
     }
 
+    pub(crate) fn set_mass_kg(&mut self, pos: Point, mass: f64) {
+        let cell = self.cells.get_mut(&pos).expect("checked reaction position");
+        cell.capacity_override = mass * self.materials[cell.material].specific_heat_j_per_kg_k;
+        self.active.insert(pos);
+    }
+
+    fn capacity(&self, cell: &Sample) -> f64 {
+        if cell.capacity_override > 0.0 {
+            cell.capacity_override
+        } else {
+            self.capacity_j_per_k[cell.material]
+        }
+    }
+
     /// Thermal energy relative to the ambient baseline, not total system energy.
     pub fn energy_j(&self) -> f64 {
         self.cells
             .values()
-            .map(|c| (c.temperature_c - self.ambient_c) * self.capacity_j_per_k[c.material])
+            .map(|c| (c.temperature_c - self.ambient_c) * self.capacity(c))
             .sum()
     }
 
@@ -382,10 +399,7 @@ impl ThermalWorld {
             }
             let shared = 2.0 * kl * kr / (kl + kr);
             let diff = left.temperature_c - right.temperature_c;
-            let (cl, cr) = (
-                self.capacity_j_per_k[left.material],
-                self.capacity_j_per_k[right.material],
-            );
+            let (cl, cr) = (self.capacity(left), self.capacity(right));
             let equilibrium_j = diff / (cl.recip() + cr.recip());
             let flux_j = diff * shared * self.cell_edge_m * self.tick_seconds;
             // Each cell has four edges; cap a transfer at one-eighth of pair equilibrium.
@@ -405,7 +419,7 @@ impl ThermalWorld {
                 continue;
             }
             let budget = (r.power_w * self.tick_seconds)
-                .min(excess * self.capacity_j_per_k[cell.material] / 8.0);
+                .min(excess * self.capacity(cell) / 8.0);
             let targets = self.radiative_targets(src, r.range_cells);
             // Do not amplify the nearest distant target merely because it is the only one.
             let norm = targets
@@ -448,9 +462,9 @@ impl ThermalWorld {
             let src_cell = &self.cells[&src];
             let dst_cell = &self.cells[&dst];
             let donor_cap = (src_cell.temperature_c - donor.coolest_target.unwrap())
-                * self.capacity_j_per_k[src_cell.material];
+                * self.capacity(src_cell);
             let recipient_cap = (recipient.hottest_source.unwrap() - dst_cell.temperature_c)
-                * self.capacity_j_per_k[dst_cell.material];
+                * self.capacity(dst_cell);
             let factor = 1.0_f64
                 .min(donor_cap / donor.sent_j)
                 .min(recipient_cap / recipient.received_j);
@@ -463,10 +477,38 @@ impl ThermalWorld {
             if energy.abs() <= 1e-12 {
                 continue;
             }
-            if let Some(cell) = self.cells.get_mut(&p) {
-                cell.temperature_c += energy / self.capacity_j_per_k[cell.material];
-                self.active.insert(p);
+            if let Some(capacity) = self.cells.get(&p).map(|cell| self.capacity(cell)) {
+                if let Some(cell) = self.cells.get_mut(&p) {
+                    cell.temperature_c += energy / capacity;
+                    self.active.insert(p);
+                }
             }
         }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changed_mass_changes_conductive_response_without_losing_heat() {
+        let catalog = ThermalCatalog::from_named_json("capacity", br#"{
+            "version":2, "ambientC":20, "tickSeconds":0.1, "cellVolumeM3":0.000001,
+            "materials":{"core:sample":{"densityKgPerM3":1000,
+                "specificHeatJPerKgK":1000,"conductivityWPerMK":1}}
+        }"#).unwrap();
+        let mut world = ThermalWorld::new(2, 1, catalog).unwrap();
+        world.place(0, 0, "core:sample", 60.0).unwrap();
+        world.place(1, 0, "core:sample", 20.0).unwrap();
+        world.set_mass_kg((1, 0), 0.004);
+        let before = world.energy_j();
+        world.step();
+        let cooling = 60.0 - world.temperature_c(0, 0).unwrap();
+        let warming = world.temperature_c(1, 0).unwrap() - 20.0;
+        assert!(warming > 0.0);
+        assert!((cooling / warming - 4.0).abs() < 1e-6);
+        assert!((world.energy_j() - before).abs() < 1e-8);
     }
 }

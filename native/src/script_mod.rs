@@ -274,6 +274,10 @@ impl ScriptMod {
         Ok(())
     }
 
+    pub(crate) fn has_event(&self, event: &str) -> bool {
+        self.events.contains_key(event)
+    }
+
     pub fn id(&self) -> &str {
         &self.id
     }

@@ -1,5 +1,8 @@
 //! Compose a pure material Core package with a separately authored Rhai scene.
-use crate::{script_mod, script_scene::ScriptScene};
+use crate::{
+    script_mod::{self, ScriptMod},
+    script_scene::ScriptScene,
+};
 use sand_engine::{LightEmitter, LightField, MaterialCatalogV2, MaterialWorld};
 use serde::Deserialize;
 use std::{io, path::Path, time::Duration};
@@ -26,6 +29,7 @@ pub struct CoreWorld {
     world: MaterialWorld,
     size: (usize, usize),
     step: Duration,
+    contact_scripts: Option<ScriptMod>,
 }
 
 fn bad(msg: impl Into<String>) -> io::Error {
@@ -35,12 +39,9 @@ fn bad(msg: impl Into<String>) -> io::Error {
 impl CoreWorld {
     /// The caller explicitly selects each folder; scripts do not open either file.
     pub fn load(core: &Path, scene: &Path) -> io::Result<Self> {
-        let materials = script_mod::read_scoped(
-            &core.canonicalize()?,
-            Path::new("materials.json"),
-            256 * 1024,
-        )
-        .map_err(|e| bad(format!("Core materials.json: {e}")))?;
+        let core = core.canonicalize()?;
+        let materials = script_mod::read_scoped(&core, Path::new("materials.json"), 256 * 1024)
+            .map_err(|e| bad(format!("Core materials.json: {e}")))?;
         let data =
             script_mod::read_scoped(&scene.canonicalize()?, Path::new("world.json"), 512 * 1024)
                 .map_err(|e| bad(format!("Scene world.json: {e}")))?;
@@ -58,6 +59,17 @@ impl CoreWorld {
             ));
         }
         let catalog = MaterialCatalogV2::from_json("Core materials.json", &materials)?;
+        let contact_scripts = if catalog.contact_script_events().next().is_some() {
+            let scripts = ScriptMod::load(&core).map_err(|e| bad(format!("Core scripts: {e}")))?;
+            for event in catalog.contact_script_events() {
+                if !scripts.has_event(event) {
+                    return Err(bad(format!("Core mod.json: no handler for {event}")));
+                }
+            }
+            Some(scripts)
+        } else {
+            None
+        };
         let default_temperature = catalog.ambient_c();
         let step = Duration::from_secs_f64(catalog.tick_seconds());
         let mut world = MaterialWorld::new(size.0, size.1, catalog)?;
@@ -71,11 +83,34 @@ impl CoreWorld {
                 )
                 .map_err(|e| bad(format!("world.json particles[{i}]: {e}")))?;
         }
-        Ok(Self { world, size, step })
+        Ok(Self {
+            world,
+            size,
+            step,
+            contact_scripts,
+        })
     }
 
     pub fn step(&mut self) {
-        self.world.step_physics();
+        if let Some(scripts) = &self.contact_scripts {
+            let outcome_key = format!("{}:outcome", scripts.id());
+            let pixel_key = format!("{}:pixel", scripts.id());
+            self.world.step_physics_with_contact_scripts(|event, input| {
+                let writes = scripts.dispatch(event, input).ok()?;
+                let [write] = writes.as_slice() else {
+                    return None;
+                };
+                if write.key == outcome_key && write.value.is_string()
+                    || write.key == pixel_key && write.value.is_object()
+                {
+                    Some(write.value.clone())
+                } else {
+                    None
+                }
+            });
+        } else {
+            self.world.step_physics();
+        }
     }
 
     pub fn tick_duration(&self) -> Duration {

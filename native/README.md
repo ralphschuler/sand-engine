@@ -88,3 +88,83 @@ solver; there is no pressure, spectral reflection, or full fluid turbulence.
 The v1 window and existing save files are unaffected. Hot reload in this
 preview applies to the scene mod and its scripts/settings, not the live core
 material grid.
+
+
+### Core contact scripts (v2)
+
+Most reactions need only JSON: give a contact rule a `result`, optionally
+conditioned on a cell field. If the choice itself needs code, use
+`scriptEvent` and named `outcomes` **instead of** `result`:
+
+```json
+{
+  "id": "core:change",
+  "on": "contact",
+  "target": "core:raw",
+  "neighbor": "core:activator",
+  "afterSeconds": 0.1,
+  "scriptEvent": "contact.change",
+  "outcomes": {
+    "warm": {"replaceTargetWith": "core:warm"},
+    "hot": {"replaceTargetWith": "core:hot"}
+  }
+}
+```
+
+The **Core** folder, not the scene, binds this event in its own optional
+`mod.json` (version 2, ID `material-demo` in this example; `core` is reserved):
+
+```json
+{"version":2,"id":"material-demo","events":{
+  "contact.change":{"file":"scripts/contact.rhai","function":"choose"}
+}}
+```
+
+```rhai
+fn choose(event) {
+    let temperature = event.input.neighbor.temperatureC;
+    if temperature >= 50.0 { #{ "material-demo:outcome": "hot" } }
+    else if temperature >= 30.0 { #{ "material-demo:outcome": "warm" } }
+    else { #{} }
+}
+```
+
+The input contains the rule ID, completed exposure time in seconds, and a
+read-only snapshot of both cells (coordinates, material ID, °C and typed
+fields). Return exactly one `<core-mod-id>:outcome` string naming a declared
+outcome, or an empty map to decline. The engine validates all outcomes at
+load, keeps motion and heat in Rust, and applies at most one reaction per
+target with the existing priority/ID order. Invalid output, unknown labels
+and runtime script failures do not mutate a cell. A missing handler is a
+load error. The scheduler evaluates at most 16 scripted contacts per tick,
+rotating through candidates under load; ordinary JSON reactions do not
+consume that budget. Core files are loaded at startup. This does not turn
+the existing scene hot reload into Core hot reload.
+
+
+A scripted rule may also list `"pixelEdits": ["color", "massKg", "friction", "fields"]`
+(or any subset). Use the same handler protocol, returning a single
+`<core-mod-id>:pixel` map instead of the simple outcome string:
+
+```rhai
+#{ "material-demo:pixel": #{
+    color: [18, 52, 86],
+    massKg: 0.000003,
+    friction: 0.2
+} }
+```
+
+All keys are optional; include `outcome` in the same map to select a
+declared material/field outcome and edit the resulting cell. A rule with
+only pixel edits does not need named outcomes. RGB components are integers
+0–255 and are shaded by normal lighting. Friction must be 0–1. Mass in kg
+is divided by the fixed cell volume and the resulting density must be
+0.01–100,000 kg/m³; it affects displacement/buoyancy and heat capacity.
+Changing mass keeps the current temperature at the instant of the change
+(as if material were added or removed at the cell's temperature). The
+`fields` map only accepts fields declared on the resulting material, with
+their original types and bounds. If any part is undeclared or invalid,
+the entire proposal is rejected. Changes affect only the target cell and
+travel with it. Changing material type resets its prior RGB and physical
+overrides before applying the new proposal. These rules do not change
+every other pixel of a material and do not give scripts direct world access.
