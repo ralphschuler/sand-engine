@@ -317,3 +317,62 @@ fn allocated_electrical_heat_can_be_credited_to_material_without_energy_creation
             > 20.
     );
 }
+
+#[test]
+fn thermal_batch_is_atomic_combines_duplicates_and_wakes_across_chunks() {
+    let mut v = data();
+    v["reactions"] = json!([]);
+    let mut w = world(v);
+    w.place(63, 15, "demo:iron", 20.).unwrap();
+    w.place(64, 15, "demo:iron", 20.).unwrap();
+    for _ in 0..10 {
+        w.step();
+    }
+    let before = w.thermal_energy_j();
+    for entries in [
+        vec![(63, 15, 1.), (1, 1, 1.)],
+        vec![(63, 15, 1.), (64, 15, f64::NAN)],
+        vec![(63, 15, 1.), (64, 15, 1e100)],
+    ] {
+        assert!(w.add_thermal_energy_batch(&entries).is_err());
+        assert_eq!(w.thermal_energy_j(), before);
+        assert_eq!(w.field(63, 15, "core:temperatureC"), Some(json!(20.)));
+    }
+    w.add_thermal_energy_batch(&[(63, 15, 0.2), (63, 15, 0.3), (64, 15, 0.5)])
+        .unwrap();
+    assert!((w.thermal_energy_j() - before - 1.).abs() < 1e-9);
+    w.step();
+    assert!((w.thermal_energy_j() - before - 1.).abs() < 1e-9);
+    let previous = w.thermal_energy_j();
+    assert!(w
+        .add_thermal_energy_batch(&[(63, 15, f64::MAX), (63, 15, f64::MAX)])
+        .is_err());
+    assert_eq!(w.thermal_energy_j(), previous);
+}
+
+#[test]
+fn electrical_material_step_is_atomic_including_electrical_state() {
+    use sand_engine::{ElectricalNetwork, ElectricalNode};
+    let mut v = data();
+    v["reactions"] = json!([]);
+    let mut w = world(v);
+    for x in [63, 64] {
+        w.place(x, 15, "demo:iron", 20.).unwrap();
+    }
+    let mut e = ElectricalNetwork::new(0.1).unwrap();
+    e.add_node(ElectricalNode::new(0.01, 10.).unwrap()).unwrap();
+    e.add_node(ElectricalNode::new(0.01, 0.).unwrap()).unwrap();
+    e.connect(0, 1, 1.).unwrap();
+    let before = e.stored_energy_j();
+    assert!(e.step_into_material(&mut w, &[(63, 15), (1, 1)]).is_err());
+    assert_eq!(e.stored_energy_j(), before);
+    assert_eq!(e.heat_j(), 0.);
+    assert_eq!(w.thermal_energy_j(), 0.);
+    assert!(e.step_into_material(&mut w, &[(63, 15)]).is_err());
+    for _ in 0..15 {
+        e.step_into_material(&mut w, &[(63, 15), (64, 15)]).unwrap();
+        w.step();
+        assert!((e.stored_energy_j() + w.thermal_energy_j() - before).abs() < 1e-9);
+    }
+    assert!(w.thermal_energy_j() > 0.);
+}
