@@ -1,12 +1,13 @@
 [package]
 name="sand-host"
-version="0.15.0"
+version="0.15.1"
 edition="2021"
 default-run = "sand-host"
 [workspace]
 members = ["engine"]
 resolver = "2"
 [dependencies]
+rhai = { version = "=1.27.0", features = ["serde", "sync", "no_module", "no_time", "no_custom_syntax"] }
 sand-engine = { path = "engine" }
 winit={version="0.30",default-features=false,features=["x11","rwh_06"]}
 softbuffer={version="0.4",default-features=false,features=["x11","x11-dlopen"]}

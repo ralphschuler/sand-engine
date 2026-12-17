@@ -1,0 +1,50 @@
+{
+  "version": 2,
+  "ambientC": 20,
+  "tickSeconds": 0.1,
+  "cellVolumeM3": 0.000001,
+  "fields": {
+    "demo:wetness": { "type": "number", "unit": "fraction", "default": 0, "min": 0, "max": 1 },
+    "demo:treated": { "type": "boolean", "default": false }
+  },
+  "elements": {
+    "demo:iron": {
+      "behavior": "solid",
+      "appearance": { "colorRange": ["#626A73", "#A1AAB3"] },
+      "physics": { "densityKgPerM3": 7870, "friction": 0.6 },
+      "thermal": { "conductivityWPerMK": 80, "specificHeatJPerKgK": 450 },
+      "fields": ["demo:wetness", "demo:treated"]
+    },
+    "demo:water": {
+      "behavior": "liquid",
+      "physics": { "densityKgPerM3": 1000, "friction": 0.1 },
+      "thermal": { "conductivityWPerMK": 0.6, "specificHeatJPerKgK": 4180 }
+    },
+    "demo:rust": {
+      "behavior": "solid",
+      "physics": { "densityKgPerM3": 4000, "friction": 0.7 },
+      "thermal": { "conductivityWPerMK": 3, "specificHeatJPerKgK": 650 }
+    }
+  },
+  "reactions": [
+    {
+      "id": "demo:wet_iron",
+      "on": "contact",
+      "target": "demo:iron",
+      "neighbor": "demo:water",
+      "afterSeconds": 0.2,
+      "priority": 20,
+      "result": { "setFields": { "demo:wetness": 0.9 } }
+    },
+    {
+      "id": "demo:rust_iron",
+      "on": "contact",
+      "target": "demo:iron",
+      "neighbor": "demo:water",
+      "when": { "demo:wetness": { "min": 0.8 }, "core:temperatureC": { "min": 0 } },
+      "afterSeconds": 0.2,
+      "priority": 30,
+      "result": { "replaceTargetWith": "demo:rust" }
+    }
+  ]
+}
