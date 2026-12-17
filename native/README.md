@@ -112,10 +112,10 @@ conditioned on a cell field. If the choice itself needs code, use
 ```
 
 The **Core** folder, not the scene, binds this event in its own optional
-`mod.json` (version 2, ID `core` in this example):
+`mod.json` (version 2, ID `material-demo` in this example; `core` is reserved):
 
 ```json
-{"version":2,"id":"core","events":{
+{"version":2,"id":"material-demo","events":{
   "contact.change":{"file":"scripts/contact.rhai","function":"choose"}
 }}
 ```
@@ -123,8 +123,8 @@ The **Core** folder, not the scene, binds this event in its own optional
 ```rhai
 fn choose(event) {
     let temperature = event.input.neighbor.temperatureC;
-    if temperature >= 50.0 { #{ "core:outcome": "hot" } }
-    else if temperature >= 30.0 { #{ "core:outcome": "warm" } }
+    if temperature >= 50.0 { #{ "material-demo:outcome": "hot" } }
+    else if temperature >= 30.0 { #{ "material-demo:outcome": "warm" } }
     else { #{} }
 }
 ```

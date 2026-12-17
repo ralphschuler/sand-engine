@@ -27,15 +27,15 @@ fn core_mod_script_selects_contact_outcome_using_neighbor_temperature() {
         "core:raw": solid, "core:activator": solid, "core:warm": solid, "core:hot": solid
     });
     fs::write(root.join("materials.json"), materials.to_string()).unwrap();
-    fs::write(root.join("mod.json"), r#"{"version":2,"id":"core","events":{
+    fs::write(root.join("mod.json"), r#"{"version":2,"id":"material-demo","events":{
         "contact.change":{"file":"scripts/contact.rhai","function":"change"}
     }}"#).unwrap();
     fs::write(root.join("scripts/contact.rhai"), r#"
         fn change(e) {
             let t = e.input.neighbor.temperatureC;
-            if t >= 80.0 { #{ "core:outcome": "not-registered" } }
-            else if t >= 50.0 { #{ "core:outcome": "hot" } }
-            else if t >= 30.0 { #{ "core:outcome": "warm" } }
+            if t >= 80.0 { #{ "material-demo:outcome": "not-registered" } }
+            else if t >= 50.0 { #{ "material-demo:outcome": "hot" } }
+            else if t >= 30.0 { #{ "material-demo:outcome": "warm" } }
             else { #{} }
         }
     "#).unwrap();
