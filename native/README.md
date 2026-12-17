@@ -8,7 +8,7 @@ cargo build --locked --release --bin sand-host
 ./target/release/sand-host --home /path/to/sandclock-mod --profile materialwerkstatt --material-lab --offline
 ```
 
-Ohne JSON startet ein leerer schwarzer Bildschirm. Standalone-Engine und Offline-Beispiel: [engine/README.md](engine/README.md). Der Mac-Host nutzt Metal; auf Linux sind X11/XWayland und optional EGL/GLES2 nötig.
+Ohne JSON startet ein leerer schwarzer Bildschirm. Standalone-Engine und Offline-Beispiel: [engine/README.md](engine/README.md). Downloads für macOS, Windows, Linux und Raspberry Pi: [Installation](../INSTALL.md). Der Mac-Host nutzt optional Metal. Linux-Fenster benötigen X11/XWayland, GPU-Beschleunigung braucht EGL/GLES2. Windows verwendet die CPU-Darstellung.
 
 ## Mod-Struktur
 

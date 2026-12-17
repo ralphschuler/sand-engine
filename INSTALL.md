@@ -1,0 +1,63 @@
+# Sand Engine installieren
+
+Die Sand Engine besteht aus der Rust-Bibliothek und dem generischen Runner `sand-host`. Die fertigen Downloads enthalten den Runner, keine Sandclock-Mod und keine Spielstände. Zum Starten ist kein Rust, Node.js oder Python nötig.
+
+## 1. Passenden Download auswählen
+
+Die Downloads findest du ohne Anmeldung unter [GitHub Releases](https://github.com/ralphschuler/sand-engine/releases).
+
+| System | Datei endet auf |
+| --- | --- |
+| macOS, Apple Silicon (M-Serie) | `macos-arm64.tar.gz` |
+| macOS, Intel | `macos-x64.tar.gz` |
+| Windows 10/11, x64 | `windows-x64.zip` |
+| Linux, x86-64 | `linux-x64.tar.gz` |
+| Raspberry Pi OS / Linux, 64-Bit-ARM | `linux-arm64.tar.gz` |
+| Raspberry Pi OS, 32-Bit auf ARMv7 oder neuer | `linux-armv7.tar.gz` |
+
+Linux-Builds nutzen glibc (Ubuntu 22.04 als Build-Basis; für Raspberry Pi OS Bookworm oder neuer), nicht Alpine/musl. Für ein Fenster braucht man X11 oder XWayland und die X11/XKB-Laufzeitbibliotheken. EGL/GLES2 auf Linux bzw. Metal auf macOS sind für Beschleunigung optional; Windows nutzt die CPU-Darstellung. Der 32-Bit-Download benötigt einen ARMv7-fähigen Pi mit Hard-Float-Userspace; er ist nicht für Pi 1 oder den ursprünglichen Pi Zero (ARMv6). Windows ARM ist nicht enthalten.
+
+Auf Linux hilft `uname -m`. Auf dem Pi zuerst `dpkg --print-architecture` prüfen: `arm64` oder `armhf`.
+
+Neben jedem Archiv liegt `<Dateiname>.sha256`. Zum Prüfen unter Linux `sha256sum -c <Dateiname>.sha256`, unter macOS `shasum -a 256 -c <Dateiname>.sha256`. Unter Windows `Get-FileHash -LiteralPath ".\DATEINAME.zip" -Algorithm SHA256` ausführen und den Wert mit der heruntergeladenen Datei vergleichen.
+
+## 2. Entpacken und starten
+
+Archiv entpacken und im entpackten Ordner ein Terminal öffnen. Die [Sandclock-Mod](https://github.com/ralphschuler/sandclock-mod) separat herunterladen und entpacken. Als Mod-Pfad den Ordner angeben, der `mod.json` und `core/` enthält. Eine Mod, die ein Update des Hosts benötigt, kann mit einem älteren Release inkompatibel sein.
+
+macOS / Linux:
+
+```sh
+./sand-host --version
+./sand-host --home "/Pfad/zur/sandclock-mod" --offline --check
+./sand-host --home "/Pfad/zur/sandclock-mod" --offline
+```
+
+Windows (PowerShell):
+
+```powershell
+.\sand-host.exe --version
+.\sand-host.exe --home "C:\Pfad\sandclock-mod" --offline --check
+.\sand-host.exe --home "C:\Pfad\sandclock-mod" --offline
+```
+
+Der Host ohne Mod zeigt ein leeres Fenster. `--offline` benötigt keinen Internetzugriff. Wenn die Grafikbeschleunigung Probleme macht, zusätzlich `--cpu` verwenden. Die Downloads sind portable Archive, keine signierten Installer. Falls das Betriebssystem einen Unbekannt-Hinweis zeigt, zuerst Herkunft und Prüfsumme prüfen.
+
+## Engine als Rust-Bibliothek verwenden
+
+Die Bibliothek wird nicht auf crates.io veröffentlicht. Ein Rust-Projekt kann sie direkt an einen veröffentlichten Git-Tag binden:
+
+```toml
+[dependencies]
+sand-engine = { git = "https://github.com/ralphschuler/sand-engine.git", tag = "vX.Y.Z" }
+```
+
+`vX.Y.Z` durch den gewünschten Release-Tag ersetzen. [API-Übersicht und Beispiel](https://github.com/ralphschuler/sand-engine/tree/main/native/engine).
+
+## Releases für Maintainer
+
+1. Version von `sand-host` in `native/Cargo.toml` und `native/Cargo.lock` per PR aktualisieren und nach `main` mergen.
+2. Unter **Actions → Sand Engine packages → Run workflow** lässt sich die komplette Matrix vorab bauen und aus den Run-Artifacts laden. Dieser Lauf veröffentlicht nichts. PRs prüfen Linux x64 und Windows x64.
+3. Ein Tag wie `v0.14.0` auf dem freigegebenen `main`-Commit stößt den Release an. Der Tag muss exakt zur Host-Version passen. GitHub veröffentlicht erst, wenn alle Ziele gebaut, paketiert und die Checksummen geprüft wurden.
+
+Die Paketprüfung startet den entpackten Host, validiert eine JSON-Testmod und rendert offline ein Bild. ARMv7 läuft dabei in QEMU; eine echte Raspberry-Pi-GPU oder Touch-Hardware wird in der CI nicht getestet.
