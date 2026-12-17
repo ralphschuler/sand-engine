@@ -10,6 +10,9 @@ use std::io;
 
 type Point = (usize, usize);
 type FieldMap = BTreeMap<String, Value>;
+type Contact = (Point, Point, usize);
+type ContactScript<'a> = dyn FnMut(&str, Value) -> Option<String> + 'a;
+const MAX_SCRIPTED_CONTACTS_PER_TICK: usize = 16;
 const TEMPERATURE: &str = "core:temperatureC";
 const CARDINALS: [(isize, isize); 4] = [(-1, 0), (0, -1), (0, 1), (1, 0)];
 
@@ -175,7 +178,23 @@ struct Rule {
     after_seconds: f64,
     #[serde(default)]
     priority: i16,
-    result: Effect,
+    result: Option<Effect>,
+    script_event: Option<String>,
+    #[serde(default)]
+    outcomes: BTreeMap<String, Effect>,
+}
+
+impl Rule {
+    fn effect(&self, outcome: Option<&str>) -> Option<&Effect> {
+        match outcome {
+            Some(name) => self.outcomes.get(name),
+            None => self.result.as_ref(),
+        }
+    }
+
+    fn wins_over(&self, old: &Self) -> bool {
+        self.priority > old.priority || (self.priority == old.priority && self.id < old.id)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -307,16 +326,18 @@ impl MaterialCatalogV2 {
                 if !package.elements.contains_key(&rule.neighbor) {
                     return Err(key("unknown neighbor"));
                 }
-                let post = if let Some(id) = &rule.result.replace_target_with {
-                    package
-                        .elements
-                        .get(id)
-                        .ok_or_else(|| key("unknown replacement element"))?
-                } else {
-                    target
-                };
-                if rule.result.replace_target_with.is_none() && rule.result.set_fields.is_empty() {
-                    return Err(key("missing outcome"));
+                let static_rule =
+                    rule.result.is_some() && rule.script_event.is_none() && rule.outcomes.is_empty();
+                let scripted_rule = rule.result.is_none()
+                    && rule.script_event.as_deref().is_some_and(|event| {
+                        event.starts_with("contact.")
+                            && event.len() <= 120
+                            && event.split('.').all(|part| name_ok(&format!("event:{part}")))
+                    })
+                    && (1..=16).contains(&rule.outcomes.len())
+                    && rule.outcomes.keys().all(|id| name_ok(&format!("outcome:{id}")));
+                if !static_rule && !scripted_rule {
+                    return Err(key("expected result or scriptEvent with 1–16 named outcomes"));
                 }
                 for (id, cond) in &rule.when {
                     let ok = if id == TEMPERATURE {
@@ -337,13 +358,23 @@ impl MaterialCatalogV2 {
                         return Err(key(&format!("invalid condition on {id}")));
                     }
                 }
-                for (id, value) in &rule.result.set_fields {
-                    if !package
-                        .fields
-                        .get(id)
-                        .is_some_and(|f| post.fields.contains(id) && f.accepts(value))
-                    {
-                        return Err(key(&format!("invalid result field {id}")));
+                for effect in rule.result.iter().chain(rule.outcomes.values()) {
+                    let post = if let Some(id) = &effect.replace_target_with {
+                        package.elements.get(id).ok_or_else(|| key("unknown replacement element"))?
+                    } else {
+                        target
+                    };
+                    if effect.replace_target_with.is_none() && effect.set_fields.is_empty() {
+                        return Err(key("missing outcome"));
+                    }
+                    for (id, value) in &effect.set_fields {
+                        if !package
+                            .fields
+                            .get(id)
+                            .is_some_and(|f| post.fields.contains(id) && f.accepts(value))
+                        {
+                            return Err(key(&format!("invalid result field {id}")));
+                        }
                     }
                 }
             }
@@ -363,6 +394,10 @@ impl MaterialCatalogV2 {
     }
     pub fn tick_seconds(&self) -> f64 {
         self.package.tick_seconds
+    }
+
+    pub fn contact_script_events(&self) -> impl Iterator<Item = &str> + '_ {
+        self.package.reactions.iter().filter_map(|rule| rule.script_event.as_deref())
     }
 
     pub fn element(&self, id: &str) -> Option<&ElementV2> {
@@ -386,7 +421,8 @@ pub struct MaterialWorld {
     cells: BTreeMap<Point, CellState>,
     rules: Vec<Rule>,
     pairs: BTreeMap<(usize, usize), Vec<usize>>,
-    exposure: BTreeMap<(Point, Point, usize), u64>,
+    exposure: BTreeMap<Contact, u64>,
+    script_cursor: Option<Contact>,
     tick_seconds: f64,
     size: Point,
     ambient_density: f64,
@@ -427,6 +463,7 @@ impl MaterialWorld {
             rules: reactions,
             pairs,
             exposure: BTreeMap::new(),
+            script_cursor: None,
             tick_seconds,
             size: (width, height),
             ambient_density: ambient_density_kg_per_m3,
@@ -582,6 +619,21 @@ impl MaterialWorld {
     /// Advance material motion, heat and contact reactions in a fixed order.
     /// The v1 grid and contact-only step remain independent.
     pub fn step_physics(&mut self) {
+        self.advance_motion();
+        self.step();
+    }
+
+    /// Like `step_physics`, with optional named outcomes from a script host.
+    /// Hosts get a read-only contact snapshot, never a mutable world handle.
+    pub fn step_physics_with_contact_scripts(
+        &mut self,
+        mut choose: impl FnMut(&str, Value) -> Option<String>,
+    ) {
+        self.advance_motion();
+        self.step_contacts(Some(&mut choose));
+    }
+
+    fn advance_motion(&mut self) {
         self.tick = self.tick.wrapping_add(1);
         let reverse = self.tick & 1 == 0;
         let mut candidates: Vec<_> = self
@@ -649,14 +701,37 @@ impl MaterialWorld {
             self.exposure
                 .retain(|(a, b, _), _| !moved.contains(a) && !moved.contains(b));
         }
-        self.step();
     }
 
-    /// Advance thermal fields, then evaluate contacts against a snapshot.
+    /// Advance thermal fields, then evaluate declarative contacts against a snapshot.
     pub fn step(&mut self) {
+        self.step_contacts(None);
+    }
+
+    fn contact_snapshot(&self, p: Point) -> Value {
+        let cell = &self.cells[&p];
+        let (id, element) = &self.elements[cell.element];
+        let fields: FieldMap = element
+            .fields
+            .iter()
+            .filter_map(|key| self.field(p.0, p.1, key).map(|value| (key.clone(), value)))
+            .collect();
+        json!({
+            "position": p,
+            "element": id,
+            "temperatureC": self.thermal.temperature_c(p.0, p.1),
+            "fields": fields,
+        })
+    }
+
+    fn step_contacts(&mut self, choose: Option<&mut ContactScript<'_>>) {
         self.thermal.step();
         let mut elapsed = std::mem::take(&mut self.exposure);
-        let mut eligible = BTreeMap::<Point, usize>::new();
+        let mut eligible = BTreeMap::<Point, (usize, Option<String>)>::new();
+        // Keep only the next call budget and a prefix to wrap to. The cursor
+        // advances across ticks even when a script vetoes every contact.
+        let mut after_cursor = Vec::new();
+        let mut before_cursor = Vec::new();
         for (&p, cell) in &self.cells {
             for (dx, dy) in CARDINALS {
                 let (Some(x), Some(y)) = (p.0.checked_add_signed(dx), p.1.checked_add_signed(dy))
@@ -684,26 +759,54 @@ impl MaterialWorld {
                     let minimum = (rule.after_seconds / self.tick_seconds - 1e-9)
                         .ceil()
                         .max(1.0) as u64;
-                    if ticks >= minimum {
-                        eligible
-                            .entry(p)
-                            .and_modify(|winner| {
-                                let old = &self.rules[*winner];
-                                if rule.priority > old.priority
-                                    || (rule.priority == old.priority && rule.id < old.id)
-                                {
-                                    *winner = i;
-                                }
-                            })
-                            .or_insert(i);
+                    if ticks < minimum {
+                        continue;
+                    }
+                    if rule.script_event.is_some() {
+                        if choose.is_some() {
+                            let queue = if self.script_cursor.is_none_or(|cursor| key > cursor) {
+                                &mut after_cursor
+                            } else {
+                                &mut before_cursor
+                            };
+                            if queue.len() < MAX_SCRIPTED_CONTACTS_PER_TICK {
+                                queue.push(key);
+                            }
+                        }
+                    } else if eligible.get(&p).is_none_or(|(old, _)| rule.wins_over(&self.rules[*old])) {
+                        eligible.insert(p, (i, None));
                     }
                 }
             }
         }
-        for (p, winner) in eligible {
+        if let Some(choose) = choose {
+            for (p, q, i) in after_cursor
+                .into_iter()
+                .chain(before_cursor)
+                .take(MAX_SCRIPTED_CONTACTS_PER_TICK)
+            {
+                self.script_cursor = Some((p, q, i));
+                let rule = &self.rules[i];
+                if eligible.get(&p).is_some_and(|(old, _)| !rule.wins_over(&self.rules[*old])) {
+                    continue;
+                }
+                let event = rule.script_event.as_deref().expect("scripted contact queued");
+                let input = json!({
+                    "id": rule.id,
+                    "elapsedSeconds": self.exposure[&(p, q, i)] as f64 * self.tick_seconds,
+                    "target": self.contact_snapshot(p),
+                    "neighbor": self.contact_snapshot(q),
+                });
+                if let Some(outcome) = choose(event, input).filter(|name| rule.outcomes.contains_key(name)) {
+                    eligible.insert(p, (i, Some(outcome)));
+                }
+            }
+        }
+        for (p, (winner, outcome)) in eligible {
             let rule = &self.rules[winner];
-            let after = rule.result.set_fields.clone();
-            if let Some(id) = &rule.result.replace_target_with {
+            let effect = rule.effect(outcome.as_deref()).expect("validated outcome");
+            let after = effect.set_fields.clone();
+            if let Some(id) = &effect.replace_target_with {
                 let element = self.ids[id];
                 let cell = self.cells.get_mut(&p).expect("existing reaction target");
                 if cell.element != element {

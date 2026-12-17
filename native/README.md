@@ -88,3 +88,55 @@ solver; there is no pressure, spectral reflection, or full fluid turbulence.
 The v1 window and existing save files are unaffected. Hot reload in this
 preview applies to the scene mod and its scripts/settings, not the live core
 material grid.
+
+
+### Core contact scripts (v2)
+
+Most reactions need only JSON: give a contact rule a `result`, optionally
+conditioned on a cell field. If the choice itself needs code, use
+`scriptEvent` and named `outcomes` **instead of** `result`:
+
+```json
+{
+  "id": "core:change",
+  "on": "contact",
+  "target": "core:raw",
+  "neighbor": "core:activator",
+  "afterSeconds": 0.1,
+  "scriptEvent": "contact.change",
+  "outcomes": {
+    "warm": {"replaceTargetWith": "core:warm"},
+    "hot": {"replaceTargetWith": "core:hot"}
+  }
+}
+```
+
+The **Core** folder, not the scene, binds this event in its own optional
+`mod.json` (version 2, ID `core` in this example):
+
+```json
+{"version":2,"id":"core","events":{
+  "contact.change":{"file":"scripts/contact.rhai","function":"choose"}
+}}
+```
+
+```rhai
+fn choose(event) {
+    let temperature = event.input.neighbor.temperatureC;
+    if temperature >= 50.0 { #{ "core:outcome": "hot" } }
+    else if temperature >= 30.0 { #{ "core:outcome": "warm" } }
+    else { #{} }
+}
+```
+
+The input contains the rule ID, completed exposure time in seconds, and a
+read-only snapshot of both cells (coordinates, material ID, °C and typed
+fields). Return exactly one `<core-mod-id>:outcome` string naming a declared
+outcome, or an empty map to decline. The engine validates all outcomes at
+load, keeps motion and heat in Rust, and applies at most one reaction per
+target with the existing priority/ID order. Invalid output, unknown labels
+and runtime script failures do not mutate a cell. A missing handler is a
+load error. The scheduler evaluates at most 16 scripted contacts per tick,
+rotating through candidates under load; ordinary JSON reactions do not
+consume that budget. Core files are loaded at startup. This does not turn
+the existing scene hot reload into Core hot reload.

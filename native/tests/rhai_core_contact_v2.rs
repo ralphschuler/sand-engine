@@ -33,19 +33,22 @@ fn core_mod_script_selects_contact_outcome_using_neighbor_temperature() {
     fs::write(root.join("scripts/contact.rhai"), r#"
         fn change(e) {
             let t = e.input.neighbor.temperatureC;
-            if t >= 50.0 { #{ "core:outcome": "hot" } }
+            if t >= 80.0 { #{ "core:outcome": "not-registered" } }
+            else if t >= 50.0 { #{ "core:outcome": "hot" } }
             else if t >= 30.0 { #{ "core:outcome": "warm" } }
             else { #{} }
         }
     "#).unwrap();
-    fs::write(scene.path().join("world.json"), r#"{"version":2,"width":8,"height":3,"particles":[
+    fs::write(scene.path().join("world.json"), r#"{"version":2,"width":11,"height":3,"particles":[
         {"x":0,"y":1,"element":"core:raw"}, {"x":1,"y":1,"element":"core:activator","temperatureC":20},
         {"x":3,"y":1,"element":"core:raw"}, {"x":4,"y":1,"element":"core:activator","temperatureC":35},
-        {"x":6,"y":1,"element":"core:raw"}, {"x":7,"y":1,"element":"core:activator","temperatureC":60}
+        {"x":6,"y":1,"element":"core:raw"}, {"x":7,"y":1,"element":"core:activator","temperatureC":60},
+        {"x":9,"y":1,"element":"core:raw"}, {"x":10,"y":1,"element":"core:activator","temperatureC":90}
     ]}"#).unwrap();
     let mut world = CoreWorld::load(root, scene.path()).expect("the Core binds its own contact script");
     world.step();
     assert_eq!(world.material(0, 1), Some("core:raw"));
     assert_eq!(world.material(3, 1), Some("core:warm"));
     assert_eq!(world.material(6, 1), Some("core:hot"));
+    assert_eq!(world.material(9, 1), Some("core:raw"));
 }
