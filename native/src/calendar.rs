@@ -51,7 +51,11 @@ pub fn system() -> Civil {
     unsafe {
         let t = libc::time(std::ptr::null_mut());
         let mut d = std::mem::zeroed();
-        if libc::localtime_r(&t, &mut d).is_null() {
+        #[cfg(unix)]
+        let ok = !libc::localtime_r(&t, &mut d).is_null();
+        #[cfg(windows)]
+        let ok = libc::localtime_s(&mut d, &t) == 0;
+        if !ok {
             return preview(0);
         }
         Civil {
@@ -155,7 +159,9 @@ mod tests {
     #[test]
     fn local_midnight() {
         let mut s = Show {
-            preset: Some(Festival::parse(include_bytes!("../testdata/packages/festival.json")).unwrap()),
+            preset: Some(
+                Festival::parse(include_bytes!("../testdata/packages/festival.json")).unwrap(),
+            ),
             enabled: true,
             ..Default::default()
         };
