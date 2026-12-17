@@ -4,7 +4,7 @@ Die Sand Engine besteht aus der Rust-Bibliothek und dem generischen Runner `sand
 
 ## 1. Passenden Download auswählen
 
-Als Mitglied mit Zugriff findest du die Downloads unter [GitHub Releases](https://github.com/ralphschuler/sand-engine/releases).
+Die Downloads findest du ohne Anmeldung unter [GitHub Releases](https://github.com/ralphschuler/sand-engine/releases).
 
 | System | Datei endet auf |
 | --- | --- |
@@ -45,7 +45,7 @@ Der Host ohne Mod zeigt ein leeres Fenster. `--offline` benötigt keinen Interne
 
 ## Engine als Rust-Bibliothek verwenden
 
-Die Bibliothek wird nicht auf crates.io veröffentlicht. Mit Zugriff auf das private Repository kann ein Rust-Projekt sie an einen veröffentlichten Git-Tag binden:
+Die Bibliothek wird nicht auf crates.io veröffentlicht. Ein Rust-Projekt kann sie direkt an einen veröffentlichten Git-Tag binden:
 
 ```toml
 [dependencies]
