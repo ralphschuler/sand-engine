@@ -1,12 +1,13 @@
 //! An opt-in Rhai runtime. Scripts receive only a JSON event and can propose
 //! namespaced values. The caller, not the script, owns all host side effects.
-use rhai::{CallFnOptions, Dynamic, Engine, Scope, AST};
+use rhai::{CallFnOptions, Dynamic, Engine, EvalAltResult, NativeCallContext, Position, Scope, AST};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Component, Path};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_SCRIPT_BYTES: usize = 32 * 1024;
 const MAX_MANIFEST_BYTES: usize = 16 * 1024;
@@ -22,6 +23,8 @@ struct Manifest {
     id: String,
     events: BTreeMap<String, Handler>,
     settings: Option<String>,
+    #[serde(default)]
+    capabilities: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -47,6 +50,7 @@ pub struct ScriptMod {
     engine: Engine,
     events: BTreeMap<String, Binding>,
     settings: Value,
+    read_time: bool,
 }
 
 fn invalid(message: impl Into<String>) -> io::Error {
@@ -131,7 +135,19 @@ fn shape(value: &Value, depth: u8) -> bool {
     }
 }
 
-fn sandbox() -> Engine {
+/// Signed UTC seconds, rounded down, including on systems set before 1970.
+pub(crate) fn system_unix_seconds() -> i64 {
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(duration) => i64::try_from(duration.as_secs()).unwrap_or(i64::MAX),
+        Err(error) => {
+            let duration = error.duration();
+            let seconds = i128::from(duration.as_secs()) + i128::from(duration.subsec_nanos() != 0);
+            i64::try_from(-seconds).unwrap_or(i64::MIN)
+        }
+    }
+}
+
+fn sandbox(read_time: bool) -> Engine {
     let mut engine = Engine::new();
     engine
         .set_max_operations(MAX_OPERATIONS)
@@ -141,12 +157,25 @@ fn sandbox() -> Engine {
         .set_max_array_size(64)
         .set_max_map_size(64)
         .set_max_string_size(4096);
-    // Library is built without modules or system time. Do not expose host calls,
-    // a file resolver, console output, or runtime compilation from a handler.
+    // The Rhai library itself is built without modules or time. The only
+    // clock exposed here reads the current dispatch's immutable native tag.
     for symbol in ["import", "export", "eval", "print", "debug"] {
         engine.disable_symbol(symbol);
     }
     engine.on_print(|_| {}).on_debug(|_, _, _| {});
+    if read_time {
+        engine.register_fn(
+            "unix_seconds",
+            |context: NativeCallContext| -> Result<i64, Box<EvalAltResult>> {
+                context.tag().and_then(|tag| tag.as_int().ok()).ok_or_else(|| {
+                    Box::new(EvalAltResult::ErrorRuntime(
+                        "no time was provided for this dispatch".into(),
+                        Position::NONE,
+                    ))
+                })
+            },
+        );
+    }
     engine
 }
 
@@ -168,6 +197,14 @@ impl ScriptMod {
                 "mod.json: invalid mod version, ID or handler count",
             ));
         }
+        let mut read_time = false;
+        for capability in &manifest.capabilities {
+            match capability.as_str() {
+                "time.read" if !read_time => read_time = true,
+                "time.read" => return Err(invalid("mod.json: duplicate capability time.read")),
+                other => return Err(invalid(format!("mod.json: unknown capability {other}"))),
+            }
+        }
         let settings = if let Some(path) = manifest.settings.as_deref() {
             let value: Value = serde_json::from_slice(&settings_file(&root, path)?)
                 .map_err(|e| scoped_error(path, e))?;
@@ -181,7 +218,7 @@ impl ScriptMod {
         } else {
             json!({})
         };
-        let engine = sandbox();
+        let engine = sandbox(read_time);
         let mut events = BTreeMap::new();
         let mut compiled = BTreeMap::<String, AST>::new();
         let mut total = 0;
@@ -232,6 +269,7 @@ impl ScriptMod {
             engine,
             events,
             settings,
+            read_time,
         })
     }
 
@@ -293,6 +331,25 @@ impl ScriptMod {
     }
 
     pub fn dispatch(&self, event: &str, input: Value) -> io::Result<Vec<ScriptWrite>> {
+        self.dispatch_inner(event, input, None)
+    }
+
+    /// Replay one event against a provided clock without altering process state.
+    pub fn dispatch_at(
+        &self,
+        event: &str,
+        input: Value,
+        unix_seconds: i64,
+    ) -> io::Result<Vec<ScriptWrite>> {
+        self.dispatch_inner(event, input, Some(unix_seconds))
+    }
+
+    fn dispatch_inner(
+        &self,
+        event: &str,
+        input: Value,
+        unix_seconds: Option<i64>,
+    ) -> io::Result<Vec<ScriptWrite>> {
         let Some(binding) = self.events.get(event) else {
             return Ok(Vec::new());
         };
@@ -303,10 +360,14 @@ impl ScriptMod {
             json!({ "name": event, "input": input, "settings": &self.settings }),
         )
         .map_err(|e| scoped_error(event, e))?;
+        let mut options = CallFnOptions::new().eval_ast(false);
+        if self.read_time {
+            options = options.with_tag(unix_seconds.unwrap_or_else(system_unix_seconds));
+        }
         let value = self
             .engine
             .call_fn_with_options::<Dynamic>(
-                CallFnOptions::new().eval_ast(false),
+                options,
                 &mut Scope::new(),
                 &binding.ast,
                 &binding.function,

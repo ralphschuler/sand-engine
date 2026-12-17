@@ -1,6 +1,9 @@
 //! Optional v2 presentation. Validated scene bindings translate mod-owned values
 //! into reusable drawing primitives; there are no per-mod drawing actions.
-use crate::{package_watch, script_mod::{self, ScriptMod}};
+use crate::{
+    package_watch,
+    script_mod::{self, ScriptMod, ScriptWrite},
+};
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -247,6 +250,34 @@ impl ScriptScene {
 
     pub fn dispatch(&mut self, name: &str, input: Value) -> io::Result<()> {
         let deltas = self.scripts.dispatch(name, input)?;
+        self.apply_writes(deltas)
+    }
+
+    /// Dispatch with a fixed UTC clock for replay and headless tests.
+    pub fn dispatch_at(&mut self, name: &str, input: Value, unix_seconds: i64) -> io::Result<()> {
+        let deltas = self.scripts.dispatch_at(name, input, unix_seconds)?;
+        self.apply_writes(deltas)
+    }
+
+    /// One scene lifecycle update. The old payload is a compatibility fallback
+    /// only; a mod subscribing to runtime.update never receives clock.changed.
+    pub fn runtime_update_at(&mut self, unix_seconds: i64) -> io::Result<bool> {
+        if self.scripts.has_event("runtime.update") {
+            self.dispatch_at("runtime.update", json!({}), unix_seconds)?;
+            Ok(true)
+        } else if self.scripts.has_event("clock.changed") {
+            self.dispatch_at(
+                "clock.changed",
+                json!({"unixSeconds": unix_seconds.max(0)}),
+                unix_seconds,
+            )?;
+            Ok(true)
+        } else {
+            Ok(false)
+        }
+    }
+
+    fn apply_writes(&mut self, deltas: Vec<ScriptWrite>) -> io::Result<()> {
         if deltas.is_empty() {
             return Ok(());
         }
@@ -333,7 +364,7 @@ pub fn window_with_core(
     use std::{
         num::NonZeroU32,
         sync::Arc,
-        time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+        time::{Duration, Instant},
     };
     use winit::{
         event::{ElementState, Event, MouseButton, TouchPhase, WindowEvent},
@@ -361,7 +392,7 @@ pub fn window_with_core(
     let ctx = softbuffer::Context::new(win.clone())?;
     let mut surface = softbuffer::Surface::new(&ctx, win.clone())?;
     let mut cursor = None;
-    let mut previous = None;
+    let mut next_update = Instant::now();
     let compose = |scene: &ScriptScene, world: Option<&crate::core_scene::CoreWorld>| {
         world.map_or_else(|| Ok(scene.frame()), |world| world.frame(scene))
     };
@@ -395,7 +426,7 @@ pub fn window_with_core(
                     return;
                 }
                 (ElementState::Pressed, Key::Character("r" | "R")) if !event.repeat => {
-                    previous = None;
+                    next_update = Instant::now();
                     if let Some(world) = &mut world {
                         if let Err(error) = world.try_reload() {
                             eprintln!("Script preview kept the previous Core scripts: {error}");
@@ -493,28 +524,25 @@ pub fn window_with_core(
                     }
                     deadline = deadline.min(next_physics);
                 }
-                el.set_control_flow(ControlFlow::WaitUntil(deadline));
                 if let Some(candidate) = watcher.poll() {
                     match scene.apply_reload(candidate) {
                         Ok(()) => {
-                            previous = None;
+                            next_update = current;
                             changed = true;
                         }
                         Err(err) => eprintln!("Script preview kept the previous mod: {err}"),
                     }
                 }
-                let now = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|d| d.as_secs())
-                    .unwrap_or_default();
-                if previous == Some(now) {
-                    Ok(changed)
-                } else {
-                    previous = Some(now);
+                let update = if current >= next_update {
+                    next_update = current + Duration::from_secs(1);
                     scene
-                        .dispatch("clock.changed", json!({"unixSeconds":now}))
-                        .map(|_| true)
-                }
+                        .runtime_update_at(script_mod::system_unix_seconds())
+                        .map(|scene_changed| changed || scene_changed)
+                } else {
+                    Ok(changed)
+                };
+                el.set_control_flow(ControlFlow::WaitUntil(deadline.min(next_update)));
+                update
             }
             _ => return,
         };
