@@ -29,3 +29,25 @@ Die Bibliothek unterstützt namensbasierte Paketverlinkung und die Prüfung eine
 In an ordinary window with an installed mod, the host watches the active `core/`, `modules/`, `mod.json` and selected profile. Save JSON as usual. Two unchanged scans are required (normally about one second in total); the host validates the complete change on a worker thread and applies it at a tick boundary. A partial write or invalid rule logs an error and leaves the previous working mod active. No scripts, assets outside those directories, saved state or other profiles are watched.
 
 Color, menu and compatible material additions keep the active grid. Changes to existing material physics, terrain/seed, or the active material-lab setup rebuild the temporary world. Changed compatible reaction rules reset accumulated contact time. Existing model time is preserved unless the session's configured time changes. The watcher is off for startup without a mod, headless/benchmark/legacy modes and any run configured with a persistent world snapshot. Use `--no-reload` to opt out of reloading. An offline run never enables live weather on reload.
+
+## Script mods v2: headless preview
+
+A mod can map event names to its own Rhai handlers in [`mod.json`](examples/script-mod-v2/mod.json).
+The host only reads declared scripts under `scripts/`, rejects symlinks,
+and supplies an event name and JSON input. A handler returns a map of
+proposed changes in its own namespace. It cannot change engine state or
+call OS functions directly. The preview prints these proposals without
+writing state, rendering a window or doing network I/O.
+
+```sh
+cargo run --manifest-path native/Cargo.toml --locked --bin sand-host -- \
+  --mod-event native/examples/script-mod-v2 menu.action '{"label":"Sand"}'
+```
+
+With a stateful host integration, only the caller may decide which proposals
+to apply. `ScriptMod::try_reload` builds an entire candidate before swapping
+and rejects mod identity changes. A syntax or path error retains the active
+package. A runtime error creates no proposals. Compilation/execution,
+collection and input/output limits bound this interface; neither module
+imports nor system time are available. Current PR is the headless contract
+and validation, not a binding to the existing graphical menus or file watcher.

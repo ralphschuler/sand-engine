@@ -961,3 +961,5 @@ mod live_reload_contract {
         );
     }
 }
+
+pub mod script_mod;
