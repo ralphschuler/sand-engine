@@ -968,3 +968,6 @@ pub mod script_mod;
 pub mod script_scene;
 
 pub mod core_scene;
+
+#[cfg(feature = "gpu-lab")]
+pub mod vulkan_window;

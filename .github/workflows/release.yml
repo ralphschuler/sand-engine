@@ -93,6 +93,13 @@ jobs:
         shell: bash
         run: cargo "+$RUST_TOOLCHAIN" test --locked --workspace --all-targets --target "$TARGET"
 
+      - name: Compile the optional Vulkan prototype
+        if: '!matrix.cross'
+        env:
+          TARGET: ${{ matrix.target }}
+        shell: bash
+        run: cargo "+$RUST_TOOLCHAIN" check --locked -p sand-host --features gpu-lab --example heat_gpu --target "$TARGET"
+
       - name: Build release binary
         env:
           TARGET: ${{ matrix.target }}

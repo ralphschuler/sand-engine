@@ -213,3 +213,9 @@ Der normale Fensterpfad bleibt separat. Für ganze Welten erst Materialtabellen
 und getrennte Lese- und Schreibpuffer mit Konfliktauflösung testen. Keine
 Pipeline pro Materialkombination anlegen. Beim Reload nur geänderte Varianten
 neu kompilieren und erst nach erfolgreicher Validierung austauschen.
+
+Der experimentelle Vulkan-Fensterpfad ist mit `--features gpu-lab` für
+`--mod-window` aktiv. Ohne das Feature verwendet der Host weiter softbuffer.
+Unter macOS werden Vulkan-Loader und MoltenVK benötigt. Die Zellphysik und
+die Komposition des Szenenbilds laufen weiterhin auf der CPU. Bei fehlendem
+Vulkan-Gerät schlägt das Vulkan-Fenster mit einer Fehlermeldung fehl.

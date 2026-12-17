@@ -389,7 +389,11 @@ pub fn window_with_core(
                 .with_inner_size(winit::dpi::PhysicalSize::new(w as u32, h as u32)),
         )?,
     );
+    #[cfg(feature = "gpu-lab")]
+    let mut surface = crate::vulkan_window::VulkanWindow::new(win.clone(), w, h)?;
+    #[cfg(not(feature = "gpu-lab"))]
     let ctx = softbuffer::Context::new(win.clone())?;
+    #[cfg(not(feature = "gpu-lab"))]
     let mut surface = softbuffer::Surface::new(&ctx, win.clone())?;
     let mut cursor = None;
     let mut next_update = Instant::now();
@@ -481,6 +485,9 @@ pub fn window_with_core(
                 if let (Some(sw), Some(sh)) =
                     (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
                 {
+                    #[cfg(feature = "gpu-lab")]
+                    let result = surface.present(&pixels, sw.get(), sh.get());
+                    #[cfg(not(feature = "gpu-lab"))]
                     let result = surface.resize(sw, sh).and_then(|_| {
                         let mut buf = surface.buffer_mut()?;
                         let (dw, dh) = (sw.get() as usize, sh.get() as usize);
