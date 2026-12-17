@@ -1,10 +1,10 @@
 //! Strict data catalog plus deterministic stateful contact rules for v2.
 use crate::{
-    motion_v2::{self, Particle},
+    motion_v2::{self, Kinematics, MotionSettings, Particle},
     thermal::DENSITY_RANGE,
     ThermalCatalog, ThermalWorld,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -33,7 +33,7 @@ fn name_ok(id: &str) -> bool {
     })
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Behavior {
     Solid,
@@ -172,6 +172,7 @@ enum PixelEdit {
     Color,
     MassKg,
     Friction,
+    Phase,
     Fields,
 }
 
@@ -182,15 +183,34 @@ struct ContactDecision {
     color: Option<[u8; 3]>,
     mass_kg: Option<f64>,
     friction: Option<f64>,
+    phase: Option<Behavior>,
     #[serde(default)]
     fields: FieldMap,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MotionPatch {
+    phase: Option<Behavior>,
+    density_kg_per_m3: Option<f64>,
+    friction: Option<f64>,
+}
+
+impl MotionPatch {
+    fn is_empty(self) -> bool {
+        self.phase.is_none() && self.density_kg_per_m3.is_none() && self.friction.is_none()
+    }
+
+    fn valid(self) -> bool {
+        self.density_kg_per_m3.is_none_or(|d| DENSITY_RANGE.contains(&d))
+            && self.friction.is_none_or(|f| (0.0..=1.0).contains(&f))
+    }
 }
 
 #[derive(Default)]
 struct PixelOverrides {
     color: Option<[u8; 3]>,
-    density: Option<f64>,
-    friction: Option<f64>,
+    motion: MotionPatch,
 }
 
 #[derive(Debug, Deserialize)]
@@ -231,6 +251,7 @@ impl Rule {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Effect {
     replace_target_with: Option<String>,
+    set_motion: Option<MotionPatch>,
     #[serde(default)]
     set_fields: FieldMap,
 }
@@ -244,6 +265,7 @@ struct Package {
     cell_volume_m3: f64,
     #[serde(default = "air_density")]
     ambient_density_kg_per_m3: f64,
+    motion: Option<MotionSettings>,
     #[serde(default)]
     fields: BTreeMap<String, Field>,
     elements: BTreeMap<String, ElementV2>,
@@ -272,6 +294,12 @@ impl MaterialCatalogV2 {
                 return Err(bad(
                     "expected version 2, no more than 256 fields and 1024 rules",
                 ));
+            }
+            if package.motion.is_some_and(|settings| !settings.valid()) {
+                return Err(bad("motion: gravity and drag must be 0–50, maxCellsPerTick 1–4"));
+            }
+            if !(0.0..=100_000.0).contains(&package.ambient_density_kg_per_m3) {
+                return Err(bad("ambientDensityKgPerM3: expected 0–100000"));
             }
             for (id, field) in &package.fields {
                 let known_unit = match field {
@@ -395,7 +423,13 @@ impl MaterialCatalogV2 {
                     } else {
                         target
                     };
-                    if effect.replace_target_with.is_none() && effect.set_fields.is_empty() {
+                    if effect.set_motion.is_some_and(|patch| patch.is_empty() || !patch.valid()) {
+                        return Err(key("setMotion: expected phase, positive in-range density or friction 0–1"));
+                    }
+                    if effect.replace_target_with.is_none()
+                        && effect.set_fields.is_empty()
+                        && effect.set_motion.is_none()
+                    {
                         return Err(key("missing outcome"));
                     }
                     for (id, value) in &effect.set_fields {
@@ -442,7 +476,23 @@ struct CellState {
     overrides: Option<Box<FieldMap>>,
     pixel: Option<Box<PixelOverrides>>,
     slip_credit: f64,
+    kinematics: Kinematics,
     shade: u8,
+}
+
+impl CellState {
+    fn particle(&self, material: &ElementV2) -> Particle {
+        let changes = self.pixel.as_ref().map_or_else(MotionPatch::default, |p| p.motion);
+        Particle {
+            behavior: changes.phase.unwrap_or(material.behavior),
+            density: changes.density_kg_per_m3.unwrap_or(material.physics.density_kg_per_m3),
+            friction: changes.friction.unwrap_or(material.physics.friction),
+        }
+    }
+
+    fn stop_motion(&mut self) {
+        self.kinematics = Kinematics::default();
+    }
 }
 
 pub struct MaterialWorld {
@@ -459,6 +509,8 @@ pub struct MaterialWorld {
     size: Point,
     ambient_density: f64,
     cell_volume_m3: f64,
+    cell_edge_m: f64,
+    motion: Option<MotionSettings>,
     tick: u64,
 }
 
@@ -471,6 +523,7 @@ impl MaterialWorld {
             tick_seconds,
             cell_volume_m3,
             ambient_density_kg_per_m3,
+            motion,
             ..
         } = catalog.package;
         let elements: Vec<_> = elements.into_iter().collect();
@@ -500,6 +553,8 @@ impl MaterialWorld {
             size: (width, height),
             ambient_density: ambient_density_kg_per_m3,
             cell_volume_m3,
+            cell_edge_m: cell_volume_m3.cbrt(),
+            motion,
             tick: 0,
         })
     }
@@ -515,6 +570,7 @@ impl MaterialWorld {
                 overrides: None,
                 pixel: None,
                 slip_credit: 0.0,
+                kinematics: Kinematics::default(),
                 shade: crate::random_index(&mut shade_seed, 256) as u8,
             },
         );
@@ -605,18 +661,15 @@ impl MaterialWorld {
             .map(|p| p.density * self.cell_volume_m3)
     }
 
+    /// Downward velocity in m/s; available only for opt-in kinematics.
+    pub fn vertical_velocity_m_per_s(&self, x: usize, y: usize) -> Option<f64> {
+        self.motion?;
+        Some(self.cells.get(&(x, y))?.kinematics.velocity_y_m_per_s)
+    }
+
     fn particle(&self, pos: Point) -> Option<Particle> {
         let cell = self.cells.get(&pos)?;
-        let properties = &self.elements[cell.element].1;
-        Some(Particle {
-            behavior: properties.behavior,
-            density: cell
-                .pixel.as_ref().and_then(|pixel| pixel.density)
-                .unwrap_or(properties.physics.density_kg_per_m3),
-            friction: cell
-                .pixel.as_ref().and_then(|pixel| pixel.friction)
-                .unwrap_or(properties.physics.friction),
-        })
+        Some(cell.particle(&self.elements[cell.element].1))
     }
 
     fn offset(&self, p: Point, dx: isize, dy: isize) -> Option<Point> {
@@ -673,71 +726,121 @@ impl MaterialWorld {
     fn advance_motion(&mut self) {
         self.tick = self.tick.wrapping_add(1);
         let reverse = self.tick & 1 == 0;
-        let mut candidates: Vec<_> = self
-            .cells
-            .keys()
-            .filter_map(|&p| {
-                let d = motion_v2::direction(self.particle(p)?, self.ambient_density);
-                (d != 0).then_some((p, d))
-            })
-            .collect();
-        candidates.sort_unstable_by_key(|&(p, d)| {
+        let settings = self.motion;
+        let mut candidates = Vec::new();
+        for (&pos, cell) in &mut self.cells {
+            let p = cell.particle(&self.elements[cell.element].1);
+            let steps = if let Some(settings) = settings {
+                cell.kinematics.advance(
+                    p,
+                    self.ambient_density,
+                    self.tick_seconds,
+                    self.cell_edge_m,
+                    settings,
+                )
+            } else {
+                motion_v2::direction(p, self.ambient_density)
+            };
+            let dy = if steps != 0 {
+                steps.signum()
+            } else if cell.kinematics.velocity_y_m_per_s > 0.0 {
+                1
+            } else if cell.kinematics.velocity_y_m_per_s < 0.0 {
+                -1
+            } else {
+                0
+            };
+            if dy != 0 {
+                candidates.push((pos, dy, steps.unsigned_abs()));
+            }
+        }
+        candidates.sort_unstable_by_key(|&(p, dy, _)| {
             (
-                d,
-                if d > 0 { self.size.1 - p.1 } else { p.1 },
+                dy,
+                if dy > 0 { self.size.1 - p.1 } else { p.1 },
                 if reverse { self.size.0 - p.0 } else { p.0 },
             )
         });
         let mut moved = BTreeSet::new();
-        for (src, dy) in candidates {
+        for (mut src, dy, steps) in candidates {
             if moved.contains(&src) {
                 continue;
             }
-            let Some(p) = self.particle(src) else {
-                continue;
-            };
-            let vertical = self.offset(src, 0, dy);
-            let mut destination = vertical.filter(|&pos| self.eligible_motion(pos, p, dy, &moved));
-            if destination.is_none() {
-                let rate = motion_v2::slip_rate(p, vertical.and_then(|pos| self.particle(pos)));
-                let cell = self.cells.get_mut(&src).expect("candidate exists");
-                // A fully static contact consumes any residual slide credit.
-                cell.slip_credit = if rate == 0.0 {
-                    0.0
-                } else {
-                    (cell.slip_credit + rate).min(1.0)
+            // Every counted substep tries the adjacent cell. Fast particles
+            // cannot teleport across a wall; slips end this traversal.
+            // A subcell attempt still checks for an immediate support contact.
+            for _ in 0..steps.max(1) {
+                let Some(p) = self.particle(src) else {
+                    break;
                 };
-                if cell.slip_credit >= 1.0 {
-                    let directions = if reverse { [1, -1] } else { [-1, 1] };
-                    destination = directions.into_iter().find_map(|dx| {
-                        self.offset(src, dx, dy)
-                            .filter(|&pos| self.eligible_motion(pos, p, dy, &moved))
-                    });
-                    if destination.is_none()
-                        && matches!(p.behavior, Behavior::Liquid | Behavior::Gas)
-                    {
-                        destination = directions.into_iter().find_map(|dx| {
-                            self.offset(src, dx, 0)
-                                .filter(|&pos| self.eligible_motion(pos, p, 0, &moved))
-                        });
-                    }
-                    if destination.is_some() {
-                        self.cells
-                            .get_mut(&src)
-                            .expect("candidate exists")
-                            .slip_credit = 0.0;
-                    }
+                let vertical = self.offset(src, 0, dy);
+                let mut destination =
+                    vertical.filter(|&pos| self.eligible_motion(pos, p, dy, &moved));
+                let slipped = destination.is_none();
+                if steps == 0 && !slipped {
+                    break;
                 }
-            }
-            if let Some(dst) = destination {
+                if slipped {
+                    if settings.is_some() {
+                        self.cells.get_mut(&src).expect("candidate exists").stop_motion();
+                    }
+                    destination = self.try_slip(src, p, dy, vertical, reverse, &moved);
+                }
+                let Some(dst) = destination else {
+                    break;
+                };
+                let swapped = settings.is_some() && self.cells.contains_key(&dst);
                 self.relocate(src, dst);
+                if swapped {
+                    self.cells.get_mut(&src).expect("displaced cell").stop_motion();
+                }
                 moved.extend([src, dst]);
+                src = dst;
+                if slipped {
+                    break;
+                }
             }
         }
         if !moved.is_empty() {
             self.exposure
                 .retain(|(a, b, _), _| !moved.contains(a) && !moved.contains(b));
         }
+    }
+
+    fn try_slip(
+        &mut self,
+        src: Point,
+        p: Particle,
+        dy: isize,
+        support: Option<Point>,
+        reverse: bool,
+        moved: &BTreeSet<Point>,
+    ) -> Option<Point> {
+        let rate = motion_v2::slip_rate(p, support.and_then(|pos| self.particle(pos)));
+        let cell = self.cells.get_mut(&src).expect("candidate exists");
+        // A fully static contact consumes any residual slide credit.
+        cell.slip_credit = if rate == 0.0 { 0.0 } else { (cell.slip_credit + rate).min(1.0) };
+        if cell.slip_credit < 1.0 {
+            return None;
+        }
+        let directions = if reverse { [1, -1] } else { [-1, 1] };
+        let slide = |vertical| {
+            directions.into_iter().find_map(|dx| {
+                self.offset(src, dx, vertical)
+                    .filter(|&pos| self.eligible_motion(pos, p, vertical, moved))
+            })
+        };
+        let destination = slide(dy).or_else(|| {
+            if matches!(p.behavior, Behavior::Liquid | Behavior::Gas) {
+                slide(0)
+            } else {
+                None
+            }
+        });
+        if destination.is_some() {
+            self.cells.get_mut(&src).expect("candidate exists").slip_credit = 0.0;
+        }
+        destination
     }
 
     /// Advance thermal fields, then evaluate declarative contacts against a snapshot.
@@ -759,6 +862,8 @@ impl MaterialWorld {
             "temperatureC": self.thermal.temperature_c(p.0, p.1),
             "massKg": self.mass_kg(p.0, p.1),
             "friction": self.particle(p).map(|p| p.friction),
+            "phase": self.particle(p).map(|p| p.behavior),
+            "velocityYMetresPerSecond": self.vertical_velocity_m_per_s(p.0, p.1),
             "fields": fields,
         })
     }
@@ -779,9 +884,10 @@ impl MaterialWorld {
         let material = &self.elements.get(element)?.1;
         let edits = &rule.pixel_edits;
         let has_patch = decision.color.is_some() || decision.mass_kg.is_some()
-            || decision.friction.is_some() || !decision.fields.is_empty();
+            || decision.friction.is_some() || decision.phase.is_some() || !decision.fields.is_empty();
         if (effect.is_none() && !has_patch)
             || (decision.color.is_some() && !edits.contains(&PixelEdit::Color))
+            || (decision.phase.is_some() && !edits.contains(&PixelEdit::Phase))
             || decision.mass_kg.is_some_and(|mass| {
                 !edits.contains(&PixelEdit::MassKg)
                     || !DENSITY_RANGE.contains(&(mass / self.cell_volume_m3))
@@ -800,17 +906,34 @@ impl MaterialWorld {
         Some(decision)
     }
 
+    fn apply_motion_patch(&mut self, p: Point, patch: MotionPatch) {
+        if patch.is_empty() {
+            return;
+        }
+        let previous = self.particle(p).expect("existing reaction target");
+        let cell = self.cells.get_mut(&p).expect("existing reaction target");
+        if patch.phase.is_some_and(|phase| phase != previous.behavior) {
+            cell.stop_motion();
+            cell.slip_credit = 0.0;
+        }
+        let motion = &mut cell.pixel.get_or_insert_with(Default::default).motion;
+        motion.phase = patch.phase.or(motion.phase);
+        motion.density_kg_per_m3 = patch.density_kg_per_m3.or(motion.density_kg_per_m3);
+        motion.friction = patch.friction.or(motion.friction);
+        if let Some(density) = patch.density_kg_per_m3.filter(|&d| d != previous.density) {
+            self.thermal.set_mass_kg(p, density * self.cell_volume_m3);
+        }
+    }
+
     fn apply_pixel(&mut self, p: Point, decision: ContactDecision) {
-        let density = decision.mass_kg.map(|mass| mass / self.cell_volume_m3);
-        if decision.color.is_some() || density.is_some() || decision.friction.is_some() {
+        self.apply_motion_patch(p, MotionPatch {
+            phase: decision.phase,
+            density_kg_per_m3: decision.mass_kg.map(|mass| mass / self.cell_volume_m3),
+            friction: decision.friction,
+        });
+        if let Some(color) = decision.color {
             let cell = self.cells.get_mut(&p).expect("existing reaction target");
-            let pixel = cell.pixel.get_or_insert_with(Default::default);
-            pixel.color = decision.color.or(pixel.color);
-            pixel.density = density.or(pixel.density);
-            pixel.friction = decision.friction.or(pixel.friction);
-            if let Some(mass) = decision.mass_kg {
-                self.thermal.set_mass_kg(p, mass);
-            }
+            cell.pixel.get_or_insert_with(Default::default).color = Some(color);
         }
         for (id, value) in decision.fields {
             self.set(p, &id, value);
@@ -901,6 +1024,7 @@ impl MaterialWorld {
             let rule = &self.rules[winner];
             let effect = rule.effect(decision.as_ref().and_then(|d| d.outcome.as_deref()));
             let after = effect.map(|effect| effect.set_fields.clone()).unwrap_or_default();
+            let patch = effect.and_then(|effect| effect.set_motion);
             if let Some(id) = effect.and_then(|effect| effect.replace_target_with.as_ref()) {
                 let element = self.ids[id];
                 let cell = self.cells.get_mut(&p).expect("existing reaction target");
@@ -908,6 +1032,8 @@ impl MaterialWorld {
                     self.thermal.replace_material(p, id);
                     cell.element = element;
                     cell.pixel = None;
+                    cell.stop_motion();
+                    cell.slip_credit = 0.0;
                     let keep = &self.elements[element].1.fields;
                     if let Some(fields) = cell.overrides.as_mut() {
                         fields.retain(|k, _| keep.contains(k));
@@ -920,6 +1046,9 @@ impl MaterialWorld {
             }
             for (id, value) in after {
                 self.set(p, &id, value);
+            }
+            if let Some(patch) = patch {
+                self.apply_motion_patch(p, patch);
             }
             if let Some(decision) = decision {
                 self.apply_pixel(p, decision);
