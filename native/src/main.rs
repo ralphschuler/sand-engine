@@ -6,7 +6,7 @@ fn run_mod_event(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
     let bad = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: sand-host --mod-event MOD_DIR EVENT [JSON_OBJECT]",
+            "usage: sand-host --mod-event MOD_DIR EVENT [JSON_OBJECT] [--at-unix SECONDS]",
         )
     };
     let root = args.next().ok_or_else(bad)?;
@@ -14,22 +14,41 @@ fn run_mod_event(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
         .next()
         .and_then(|v| v.into_string().ok())
         .ok_or_else(bad)?;
-    let input = match args.next() {
-        Some(arg) => {
-            let text = arg.into_string().map_err(|_| bad())?;
-            if text.len() > 16 * 1024 {
-                return Err(bad());
-            }
-            let value: serde_json::Value = serde_json::from_str(&text)?;
-            if !value.is_object() || args.next().is_some() {
-                return Err(bad());
-            }
-            value
+    let mut input = serde_json::json!({});
+    let mut trailing = args.next();
+    if trailing.as_deref().is_some_and(|arg| arg != "--at-unix") {
+        let text = trailing.take().unwrap().into_string().map_err(|_| bad())?;
+        if text.len() > 16 * 1024 {
+            return Err(bad());
         }
-        None => serde_json::json!({}),
+        input = serde_json::from_str(&text)?;
+        if !input.is_object() {
+            return Err(bad());
+        }
+        trailing = args.next();
+    }
+    let at_unix = if let Some(flag) = trailing {
+        if flag != "--at-unix" {
+            return Err(bad());
+        }
+        let seconds = args
+            .next()
+            .and_then(|arg| arg.into_string().ok())
+            .and_then(|seconds| seconds.parse::<i64>().ok())
+            .ok_or_else(bad)?;
+        if args.next().is_some() {
+            return Err(bad());
+        }
+        Some(seconds)
+    } else {
+        None
     };
     let module = sand_host::script_mod::ScriptMod::load(Path::new(&root))?;
-    let writes = module.dispatch(&event, input)?;
+    let writes = if let Some(seconds) = at_unix {
+        module.dispatch_at(&event, input, seconds)?
+    } else {
+        module.dispatch(&event, input)?
+    };
     println!("{}", serde_json::to_string_pretty(&writes)?);
     Ok(())
 }

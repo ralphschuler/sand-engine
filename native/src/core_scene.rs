@@ -57,7 +57,7 @@ fn script_revision(root: &Path) -> io::Result<u64> {
 
 fn load_scripts(root: &Path) -> io::Result<CoreScriptCandidate> {
     let revision = script_revision(root)?;
-    let program = ScriptMod::load(root)?;
+    let program = ScriptMod::load_for_contact_rules(root)?;
     if script_revision(root)? != revision {
         return Err(bad("Core scripts changed while being loaded"));
     }

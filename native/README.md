@@ -57,10 +57,23 @@ cargo run --manifest-path native/Cargo.toml --locked --bin sand-host -- \
   --mod-window native/examples/script-mod-v2
 ```
 `scene.json` maps mod keys to typed scene parameters. Mouse and touch activate
-JSON-defined buttons. The window sends UTC Unix seconds once per second as
-`clock.changed`; the sample animates a disc to demonstrate event handling,
-not astronomical accuracy. The preview also checks the active manifest, scene and declared scripts in the background. Two stable observations are required before trying a reload. R forces a reload; invalid candidates leave the prior scene active. This preview does not load
+JSON-defined buttons. The window delivers `runtime.update` on startup and then
+once per second to subscribed mods, with an empty `event.input` object.
+Missed intervals are not replayed. A mod that subscribes only to the legacy
+`clock.changed` continues to receive `event.input.unixSeconds` for compatibility;
+that legacy event is not sent to a mod with a `runtime.update` handler.
+The preview also checks the active manifest, scene and declared scripts in the background. Two stable observations are required before trying a reload. R forces a reload; invalid candidates leave the prior scene active. This preview does not load
 the previous v1 world, saves, climate or menus.
+
+A v2 manifest can opt in with `"capabilities": ["time.read"]`. Only opted-in
+packages can call Rhai's `unix_seconds()`, which returns a signed UTC integer
+representing seconds since 1970-01-01. Every call within one dispatch sees the
+same instant. Unknown capability names are rejected. The host does not provide
+time zones, location, a calendar or astronomy; interpretation belongs in mods.
+For reproducible headless fixtures, append `--at-unix SECONDS` after the event
+or its optional JSON object. The override supplies just the read-only capability
+and never adds a timestamp to `event.input`. Core contact packages cannot
+request `time.read`; contact outcomes remain reproducible from simulation inputs.
 
 A mod can point to a separate relative JSON `settings` file from `mod.json`. Its values arrive as `event.settings` and are reloaded with the package. Rhai does not open that file itself.
 
