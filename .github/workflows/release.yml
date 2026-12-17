@@ -35,7 +35,7 @@ jobs:
         id: matrix
         shell: bash
         run: |
-          version=$(cargo metadata --locked --no-deps --format-version=1 --manifest-path native/Cargo.toml |
+          version=$(cargo metadata --locked --no-deps --format-version=1 |
             jq -er '.packages[] | select(.name == "sand-host") | .version')
           case "$GITHUB_EVENT_NAME" in
             push)
@@ -91,7 +91,6 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         shell: bash
-        working-directory: native
         run: cargo "+$RUST_TOOLCHAIN" test --locked --workspace --all-targets --target "$TARGET"
 
       - name: Build release binary
@@ -101,8 +100,14 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: '11.0'
           SAND_ENGINE_UPDATE_PUBKEY_HEX: ${{ vars.SAND_ENGINE_UPDATE_PUBKEY_HEX }}
         shell: bash
-        working-directory: native
-        run: cargo "+$RUST_TOOLCHAIN" build --locked --release --bins --target "$TARGET"
+        run: cargo "+$RUST_TOOLCHAIN" build --locked --release -p sand-host --bins --target "$TARGET"
+
+      - name: Check the Sandclock sky in the same workspace
+        if: matrix.name == 'linux-x64'
+        env:
+          TARGET: ${{ matrix.target }}
+        shell: bash
+        run: python3 packages/mods/sandclock/checks/sky.py "target/$TARGET/release/sand-host" packages/mods/sandclock/sky
 
       - name: Archive and smoke-test the packaged binary
         env:
@@ -114,18 +119,18 @@ jobs:
           PYTHON: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
         shell: bash
         run: |
-          binary="native/target/$TARGET/release/sand-host"
+          binary="target/$TARGET/release/sand-host"
           args=()
           case "$PLATFORM" in
             windows-*) binary+=.exe ;;
             linux-armv7) args+=(--emulate-armv7) ;;
           esac
           if [[ "$GITHUB_EVENT_NAME" == push && -n "$UPDATE_PUBLIC_KEY" ]]; then
-            args+=(--updates-out packages/updates)
+            args+=(--updates-out release-out/updates)
           fi
           "$PYTHON" .github/release/package.py \
             --binary "$binary" --release "$LABEL" --target "$PLATFORM" \
-            --expected-version "$VERSION" --out packages/downloads "${args[@]}"
+            --expected-version "$VERSION" --out release-out/downloads "${args[@]}"
 
       - name: Build and verify macOS disk image
         if: runner.os == 'macOS'
@@ -138,14 +143,14 @@ jobs:
         shell: bash
         run: |
           python3 .github/release/package_macos.py \
-            --binary "native/target/$TARGET/release/sand-host" \
+            --binary "target/$TARGET/release/sand-host" \
             --release "$LABEL" --target "$PLATFORM" --expected-version "$VERSION" \
-            --out packages/downloads
+            --out release-out/downloads
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: sand-engine-${{ matrix.name }}
-          path: packages/
+          path: release-out/
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
@@ -166,7 +171,7 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: sand-engine-*
-          path: packages
+          path: release-out
           merge-multiple: true
 
       - name: Confirm every expected archive and checksum
@@ -174,7 +179,7 @@ jobs:
           MATRIX: ${{ needs.plan.outputs.matrix }}
           LABEL: ${{ needs.plan.outputs.label }}
         shell: bash
-        working-directory: packages/downloads
+        working-directory: release-out/downloads
         run: |
           mapfile -t platforms < <(jq -er '.include[].name' <<< "$MATRIX")
           test "${#platforms[@]}" -gt 0
@@ -208,7 +213,7 @@ jobs:
           UPDATE_PRIVATE_KEY: ${{ secrets.SAND_ENGINE_UPDATE_PRIVATE_KEY_PEM }}
           TAG: ${{ needs.plan.outputs.label }}
         shell: bash
-        run: python3 .github/release/sign_updates.py --inputs packages/updates --tag "$TAG"
+        run: python3 .github/release/sign_updates.py --inputs release-out/updates --tag "$TAG"
 
       - name: Create GitHub release with verified assets
         env:
@@ -218,5 +223,5 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          assets=(packages/downloads/* packages/updates/*)
+          assets=(release-out/downloads/* release-out/updates/*)
           gh release create "$TAG" "${assets[@]}" --verify-tag --generate-notes --title "Sand Engine $TAG"

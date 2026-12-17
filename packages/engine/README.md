@@ -3,7 +3,7 @@ Eine Bibliothek für deterministische Sandphysik, nicht die Sandclock-App.
 Die Engine bekommt Zellen, Materialien und Regeln. Sie bewegt Körner, Flüssigkeit und Gas, verarbeitet Kontakt, Wärme und Materialumwandlungen und reaktiviert nur betroffene Kacheln. Sie öffnet kein Fenster, liest keine Systemuhr oder Wetterdaten, kennt keine Menüs und führt keine Pflanzen- oder Tierlogik aus. Der Zelltyp `Seed` ist für die Physik lediglich ein schwimmender Marker; erst die App entscheidet, was er bedeutet.
 
 ## Ohne Sandclock ausführen
-Aus `native/`:
+Vom Repo-Hauptordner aus:
 ```sh
 cargo test --offline --locked -p sand-engine
 cargo run --offline --locked -p sand-engine --example headless
@@ -35,8 +35,8 @@ Leistung wird in diesem geschlossenen Modell nicht abgegeben. Das ist
 eine Spielnäherung, kein Thermodynamik-Simulator.
 
 ```sh
-cargo test --manifest-path native/Cargo.toml -p sand-engine --test thermal_v2 --locked
-cargo run --manifest-path native/Cargo.toml -p sand-engine --example thermal_v2 --locked
+cargo test -p sand-engine --test thermal_v2 --locked
+cargo run -p sand-engine --example thermal_v2 --locked
 ```
 
 Der thermische v2-Solver ist zunächst über die Engine-Bibliothek und das
@@ -67,7 +67,7 @@ zwangsläufig Masse oder chemische Energie; dafür bräuchte es ein separates
 Reaktionsmodell.
 
 ```sh
-cargo test --manifest-path native/Cargo.toml -p sand-engine --test material_v2 --locked
+cargo test -p sand-engine --test material_v2 --locked
 ```
 
 Der v2-Katalog ist ein opt-in Bibliotheksvertrag, den der v2-Fensterhost

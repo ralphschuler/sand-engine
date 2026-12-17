@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "id": "example",
+  "events": {
+    "runtime.update": {
+      "file": "scripts/demo.rhai",
+      "function": "update"
+    }
+  }
+}

@@ -1,0 +1,202 @@
+[
+  {
+    "version": 1,
+    "title": "HOME",
+    "buttons": [
+      {
+        "label": "TOOLS",
+        "action": "tools"
+      },
+      {
+        "label": "WEATHER",
+        "action": "weather"
+      },
+      {
+        "label": "PAUSE",
+        "action": "pause"
+      },
+      {
+        "label": "CLOCK",
+        "action": "clock"
+      },
+      {
+        "label": "DRIFT",
+        "action": "drift"
+      },
+      {
+        "label": "PLUGINS",
+        "action": "plugins"
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "title": "TOOLS",
+    "buttons": [
+      {
+        "label": "WATCH",
+        "action": "watch"
+      },
+      {
+        "label": "SAND",
+        "action": "sand"
+      },
+      {
+        "label": "WATER",
+        "action": "water"
+      },
+      {
+        "label": "SEED",
+        "action": "seed"
+      },
+      {
+        "label": "ERASE",
+        "action": "erase"
+      },
+      {
+        "label": "WOOD",
+        "action": {
+          "material": 4
+        }
+      },
+      {
+        "label": "FIRE",
+        "action": {
+          "material": 5
+        }
+      },
+      {
+        "label": "SMOKE",
+        "action": {
+          "material": 6
+        }
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "title": "WEATHER",
+    "buttons": [
+      {
+        "label": "AUTO",
+        "action": "auto"
+      },
+      {
+        "label": "SUN",
+        "action": "clear"
+      },
+      {
+        "label": "RAIN",
+        "action": "rain"
+      },
+      {
+        "label": "WIND",
+        "action": "wind"
+      },
+      {
+        "label": "STORM",
+        "action": "storm"
+      },
+      {
+        "label": "SNOW",
+        "action": "snow"
+      },
+      {
+        "label": "FOG",
+        "action": "fog"
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "title": "MIX",
+    "buttons": [
+      {
+        "label": "SALT",
+        "action": {
+          "material": 16
+        }
+      },
+      {
+        "label": "COPPER",
+        "action": {
+          "material": 18
+        }
+      },
+      {
+        "label": "CHIPS",
+        "action": {
+          "material": 20
+        }
+      },
+      {
+        "label": "SILICA",
+        "action": {
+          "material": 22
+        }
+      },
+      {
+        "label": "GYPSUM",
+        "action": {
+          "material": 24
+        }
+      },
+      {
+        "label": "PULP",
+        "action": {
+          "material": 26
+        }
+      },
+      {
+        "label": "SNOW",
+        "action": {
+          "material": 30
+        }
+      },
+      {
+        "label": "IRON",
+        "action": {
+          "material": 10
+        }
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "title": "TIME",
+    "buttons": [
+      {
+        "label": "LOCAL",
+        "action": "local"
+      },
+      {
+        "label": "CYCLE",
+        "action": "cycle"
+      },
+      {
+        "label": "DAWN",
+        "action": "dawn"
+      },
+      {
+        "label": "NOON",
+        "action": "noon"
+      },
+      {
+        "label": "DUSK",
+        "action": "dusk"
+      },
+      {
+        "label": "NIGHT",
+        "action": "night"
+      },
+      {
+        "label": "NEXTDAY",
+        "action": "nextday"
+      },
+      {
+        "label": "WATCH",
+        "action": "watch"
+      }
+    ]
+  }
+]

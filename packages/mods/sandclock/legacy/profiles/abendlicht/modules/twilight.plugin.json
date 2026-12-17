@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "sandclock.twilight",
+  "capability": "palette",
+  "enabled": true,
+  "data": "twilight.json",
+  "requires": ["sandclock.world"]
+}

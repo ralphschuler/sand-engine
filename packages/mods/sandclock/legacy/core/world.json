@@ -1,0 +1,671 @@
+{
+  "scene": {
+  "version": 1,
+  "seed": 42,
+  "far_height": 40,
+  "near_height": 51,
+  "far_noise": [
+    [
+      135,
+      105
+    ],
+    [
+      35,
+      26
+    ],
+    [
+      7,
+      9
+    ]
+  ],
+  "near_noise": [
+    [
+      192,
+      90
+    ],
+    [
+      50,
+      45
+    ],
+    [
+      5,
+      7
+    ]
+  ],
+  "sun_radius": 42,
+  "stars_every": 3011,
+  "bee": [
+    "22   22",
+    "22   22",
+    " 11011 ",
+    " 11011 ",
+    "0110110",
+    " 11011 ",
+    " 11011 "
+  ],
+  "bee_height": 29,
+  "light_min": 34,
+  "water_min": 22,
+  "temperature": [
+    4,
+    102
+  ],
+  "flood_depth": 3
+},
+  "palette": {
+    "night": 1054771,
+    "rain_sky": 3565184,
+    "sky": 4816538,
+    "dusk": 12281984,
+    "rain_horizon": 11781830,
+    "horizon": 16768684,
+    "far_night": 3551818,
+    "near_night": 2172736,
+    "cave_dark": 1447724,
+    "cave_light": 4339025,
+    "shadow": 2169904,
+    "cavity": 4468804,
+    "stars": 16773069,
+    "sun": 16773032,
+    "storm_top": 7833240,
+    "cloud_night": 4538721,
+    "cloud_day": 16772046,
+    "storm_base": 4412008,
+    "cloud_shadow": 3156296,
+    "cloud_warm": 14924448,
+    "damp": 5649710,
+    "edge": 16763796,
+    "ceiling": 1251373,
+    "strata_a": 4796992,
+    "strata_b": 5519686,
+    "strata_c": 5980225,
+    "strata_d": 6701879,
+    "strata_e": 5518914,
+    "deep": 2366768,
+    "seed": 14087780,
+    "ripple": 9955833,
+    "foam": 16777215,
+    "drop": 9956351,
+    "meadow": 16764270,
+    "path": 10056533,
+    "cliff": 5789286,
+    "mist": 11254971,
+    "twilight": 2106428,
+    "shade": 1455909,
+    "straw": 12161867,
+    "autumn": 13402686,
+    "bark": 4415029,
+    "pollen": 16767829,
+    "petals": 15824726,
+    "bee_dark": 3943193,
+    "bee_gold": 16764216,
+    "wing": 16708045,
+    "distance": 8493479,
+    "fog": 12635865,
+    "leaf_shadow": 1587253,
+    "leaf_light": 16768650
+},
+  "version": 2,
+  "materials": [
+    {
+      "id": 0,
+      "name": "OCHRE",
+      "motion": "grain",
+      "density": 170,
+      "palette": [
+        16764275,
+        16503681,
+        16299858,
+        15706701
+      ]
+    },
+    {
+      "id": 1,
+      "name": "SILT",
+      "motion": "grain",
+      "density": 145,
+      "palette": [
+        11565655,
+        12749408,
+        11433027,
+        13276772
+      ]
+    },
+    {
+      "id": 2,
+      "name": "CLAY",
+      "motion": "grain",
+      "density": 205,
+      "palette": [
+        12081462,
+        13859657,
+        12935740,
+        14911308
+      ]
+    },
+    {
+      "id": 3,
+      "name": "LOAM",
+      "motion": "grain",
+      "density": 130,
+      "palette": [
+        8151110,
+        9073741,
+        10056775,
+        11965276
+      ]
+    },
+    {
+      "id": 4,
+      "name": "WOOD",
+      "motion": "solid",
+      "density": 190,
+      "palette": [
+        7355945,
+        11100982,
+        8537381
+      ]
+    },
+    {
+      "id": 5,
+      "name": "FIRE",
+      "motion": "solid",
+      "density": 120,
+      "palette": [
+        16739348,
+        16752152,
+        16775045
+      ],
+      "heat": 245,
+      "fuel": 85,
+      "emits": 6,
+      "expires": 7
+    },
+    {
+      "id": 6,
+      "name": "SMOKE",
+      "motion": "gas",
+      "density": 4,
+      "palette": [
+        6187125,
+        4409690,
+        6450298
+      ],
+      "fuel": 105
+    },
+    {
+      "id": 7,
+      "name": "EMBER",
+      "motion": "solid",
+      "density": 135,
+      "palette": [
+        12860189,
+        15814930,
+        15558202
+      ],
+      "heat": 120,
+      "fuel": 72,
+      "expires": 8
+    },
+    {
+      "id": 8,
+      "name": "ASH",
+      "motion": "grain",
+      "density": 112,
+      "palette": [
+        5788516,
+        7893379,
+        6577511
+      ]
+    },
+    {
+      "id": 9,
+      "name": "WATER",
+      "motion": "liquid",
+      "density": 100,
+      "palette": [
+        2460347,
+        2658241,
+        2592698
+      ]
+    },
+    {
+      "id": 10,
+      "name": "IRON",
+      "motion": "solid",
+      "density": 225,
+      "palette": [
+        7835042,
+        10729410,
+        9018540
+      ]
+    },
+    {
+      "id": 11,
+      "name": "RUST",
+      "motion": "solid",
+      "density": 225,
+      "palette": [
+        12930338,
+        14972209,
+        9713687
+      ]
+    },
+    {
+      "id": 12,
+      "name": "CHALK",
+      "motion": "grain",
+      "density": 168,
+      "palette": [
+        10065571,
+        9340053,
+        10722989,
+        9012629
+      ]
+    },
+    {
+      "id": 13,
+      "name": "PEAT",
+      "motion": "grain",
+      "density": 168,
+      "palette": [
+        5649993,
+        6635332,
+        6898504,
+        7357514
+      ]
+    },
+    {
+      "id": 14,
+      "name": "MOSS",
+      "motion": "grain",
+      "density": 168,
+      "palette": [
+        6976585,
+        7568460,
+        7894856,
+        7365440
+      ]
+    },
+    {
+      "id": 15,
+      "name": "WETASH",
+      "density": 152,
+      "motion": "grain",
+      "palette": [
+        3683659,
+        3946561,
+        3750214
+      ]
+    }
+  ],
+  "water": 9,
+  "reactions": [
+    {
+      "input": 4,
+      "threshold": 95,
+      "output": 5
+    },
+    {
+      "input": 5,
+      "contact": 9,
+      "output": 8
+    },
+    {
+      "input": 7,
+      "contact": 9,
+      "output": 8
+    },
+    {
+      "input": 10,
+      "contact": 9,
+      "output": 11,
+      "contact_ticks": 110
+    },
+    {
+      "input": 8,
+      "contact": 9,
+      "output": 15,
+      "contact_ticks": 8,
+      "dry_loss": 1
+    }
+  ],
+  "biomes": [
+    {
+      "id": "DUNES",
+      "temperature": [
+        66,
+        100
+      ],
+      "moisture": [
+        0,
+        32
+      ],
+      "elevation": [
+        10,
+        70
+      ],
+      "top": 0,
+      "base": 2,
+      "depth": 47,
+      "wetness": 37,
+      "evaporation": 4,
+      "pools": 0,
+      "plants": 10,
+      "predators": 24,
+      "leaf": 12238169,
+      "weight": 100,
+      "flowers": 32,
+      "stature": 79,
+      "habitat": 33,
+      "climb": 2,
+      "permeability": 85,
+      "surface_fraction": 42,
+      "bloom": 16759653,
+      "horizon": 16759408,
+      "far": 12746852,
+      "near": 8802391
+    },
+    {
+      "id": "MARSH",
+      "temperature": [
+        13,
+        63
+      ],
+      "moisture": [
+        68,
+        100
+      ],
+      "elevation": [
+        0,
+        43
+      ],
+      "top": 3,
+      "base": 1,
+      "depth": 25,
+      "wetness": 176,
+      "evaporation": 1,
+      "pools": 63,
+      "plants": 39,
+      "predators": 6,
+      "leaf": 6925912,
+      "weight": 100,
+      "flowers": 86,
+      "stature": 111,
+      "habitat": 88,
+      "climb": 1,
+      "permeability": 25,
+      "surface_fraction": 24,
+      "bloom": 16773324,
+      "horizon": 11987936,
+      "far": 7379605,
+      "near": 3237992
+    },
+    {
+      "id": "RIDGE",
+      "temperature": [
+        0,
+        40
+      ],
+      "moisture": [
+        5,
+        68
+      ],
+      "elevation": [
+        65,
+        100
+      ],
+      "top": 12,
+      "base": 1,
+      "depth": 16,
+      "wetness": 50,
+      "evaporation": 2,
+      "pools": 4,
+      "plants": 13,
+      "predators": 15,
+      "leaf": 7839624,
+      "weight": 100,
+      "flowers": 20,
+      "stature": 72,
+      "habitat": 41,
+      "climb": 2,
+      "permeability": 38,
+      "surface_fraction": 24,
+      "bloom": 10802943,
+      "horizon": 13953786,
+      "far": 9214907,
+      "near": 5463686
+    },
+    {
+      "id": "ORCHARD",
+      "temperature": [
+        32,
+        63
+      ],
+      "moisture": [
+        38,
+        70
+      ],
+      "elevation": [
+        31,
+        65
+      ],
+      "top": 14,
+      "base": 13,
+      "depth": 35,
+      "wetness": 111,
+      "evaporation": 2,
+      "pools": 18,
+      "plants": 33,
+      "predators": 15,
+      "leaf": 8891474,
+      "weight": 100,
+      "flowers": 72,
+      "stature": 125,
+      "habitat": 93,
+      "climb": 1,
+      "permeability": 38,
+      "surface_fraction": 24,
+      "bloom": 16748433,
+      "horizon": 16768436,
+      "far": 9344917,
+      "near": 4286558
+    },
+    {
+      "id": "SAVANNA",
+      "temperature": [
+        64,
+        100
+      ],
+      "moisture": [
+        39,
+        76
+      ],
+      "elevation": [
+        15,
+        64
+      ],
+      "top": 2,
+      "base": 0,
+      "depth": 32,
+      "wetness": 89,
+      "evaporation": 3,
+      "pools": 14,
+      "plants": 20,
+      "predators": 18,
+      "leaf": 12041566,
+      "weight": 100,
+      "flowers": 48,
+      "stature": 108,
+      "habitat": 68,
+      "climb": 2,
+      "permeability": 57,
+      "surface_fraction": 24,
+      "bloom": 16759627,
+      "horizon": 16764552,
+      "far": 11897198,
+      "near": 8806216
+    },
+    {
+      "id": "FEN",
+      "temperature": [
+        0,
+        31
+      ],
+      "moisture": [
+        64,
+        100
+      ],
+      "elevation": [
+        42,
+        92
+      ],
+      "top": 13,
+      "base": 12,
+      "depth": 22,
+      "wetness": 141,
+      "evaporation": 1,
+      "pools": 31,
+      "plants": 24,
+      "predators": 12,
+      "leaf": 4624258,
+      "weight": 145,
+      "flowers": 36,
+      "stature": 98,
+      "habitat": 57,
+      "climb": 2,
+      "permeability": 19,
+      "surface_fraction": 24,
+      "bloom": 15060223,
+      "horizon": 11852506,
+      "far": 7836056,
+      "near": 3756902
+    }
+  ],
+  "guilds": {
+    "grazer_thirst": 24,
+    "grazer_speed": 3,
+    "insect_speed": 5,
+    "insect_range": 130,
+    "seed_interval": 12,
+    "insects": 12,
+    "root_buffer": 22,
+    "soil_buffer": 4
+  },
+  "terrain": {
+    "datum": 70,
+    "relief": 110,
+    "waterline": 72,
+    "max_pool": 26,
+    "feature_spacing": 515,
+    "rise": 72,
+    "span": 146,
+    "prop_chance": 5,
+    "water": 14,
+    "arch_chance": 38,
+    "shelf_chance": 24,
+    "spring_width": 3,
+    "crust": 3
+  },
+  "sprites": [
+    {
+      "palette": [
+        3154999,
+        11235411,
+        15051888,
+        16773072,
+        16223874
+      ],
+      "stride": 6,
+      "rows": [
+        "          00  00",
+        "          030 030",
+        "           040040",
+        "           020020",
+        "            02220",
+        "     00000 0222220",
+        "   002222200222020",
+        "  02222222222222230",
+        "000221112222233330",
+        "03302122222223300",
+        " 00212222222330",
+        "  011222222330",
+        "   0111333310",
+        "   0122000120",
+        "   03330 03330",
+        "   00000 00000"
+      ]
+    },
+    {
+      "palette": [
+        2432562,
+        10369325,
+        15758135,
+        16768929,
+        12998706
+      ],
+      "stride": 4,
+      "rows": [
+        "                 0   0",
+        "                020 020",
+        "                0220220",
+        " 0000          02222220",
+        "0332200  00000022220220",
+        " 032222002222222222223300",
+        "  0222222222222222333330",
+        "   00111212222222233300",
+        "      000211111113300",
+        "         0100000100",
+        "         010    010",
+        "        010     010",
+        "        000     000"
+      ]
+    }
+  ],
+  "climate": {
+    "temperature": {
+      "salt": 55,
+      "wavelength": 475,
+      "center": 55,
+      "amplitude": 46
+    },
+    "moisture": {
+      "salt": 711,
+      "wavelength": 369,
+      "center": 49,
+      "amplitude": 48
+    },
+    "elevation": {
+      "salt": 921,
+      "wavelength": 348,
+      "center": 50,
+      "amplitude": 43
+    },
+    "cooling": 38,
+    "basin_gain": 48,
+    "softness": 21,
+    "detail": 24
+  },
+  "population": {
+    "capacity": 9,
+    "residents": 5,
+    "spacing": 56,
+    "immigration_ticks": 220,
+    "search": 380,
+    "seed_chance": 6,
+    "nutrients": 60,
+    "species": {
+      "version": 1,
+      "grazer": {
+        "lifespan": 280,
+        "breeding_interval": 48,
+        "speed": 1
+      },
+      "predator": {
+        "lifespan": 280,
+        "breeding_interval": 48,
+        "speed": 2
+      }
+    }
+  }
+}

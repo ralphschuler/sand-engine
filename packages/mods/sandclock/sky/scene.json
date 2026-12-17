@@ -1,0 +1,69 @@
+{
+  "version": 2,
+  "width": 1280,
+  "height": 400,
+  "background": {
+    "field": "sandclock-sky:sky",
+    "default": "#070F22"
+  },
+  "ambient": {
+    "field": "sandclock-sky:ambient",
+    "default": 28
+  },
+  "circles": [
+    {
+      "x": {
+        "field": "sandclock-sky:moon_x",
+        "default": -256
+      },
+      "y": {
+        "field": "sandclock-sky:moon_y",
+        "default": -256
+      },
+      "radius": {
+        "field": "sandclock-sky:disc_radius",
+        "default": 42
+      },
+      "color": {
+        "field": "sandclock-sky:disc_color",
+        "default": "#FFEFA8"
+      }
+    },
+    {
+      "x": {
+        "field": "sandclock-sky:mask_x",
+        "default": -256
+      },
+      "y": {
+        "field": "sandclock-sky:mask_y",
+        "default": -256
+      },
+      "radius": {
+        "field": "sandclock-sky:mask_radius",
+        "default": 0
+      },
+      "color": {
+        "field": "sandclock-sky:sky",
+        "default": "#070F22"
+      }
+    },
+    {
+      "x": {
+        "field": "sandclock-sky:sun_x",
+        "default": -256
+      },
+      "y": {
+        "field": "sandclock-sky:sun_y",
+        "default": -256
+      },
+      "radius": {
+        "field": "sandclock-sky:disc_radius",
+        "default": 42
+      },
+      "color": {
+        "field": "sandclock-sky:disc_color",
+        "default": "#FFEFA8"
+      }
+    }
+  ]
+}

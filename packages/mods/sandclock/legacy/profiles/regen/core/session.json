@@ -1,0 +1,4 @@
+{
+  "version":1, "day":172, "minute":300, "rate":4320, "period":1000,
+  "weather":[{"tick":0,"mode":0},{"tick":180,"mode":2},{"tick":285,"mode":1},{"tick":480,"mode":0},{"tick":760,"mode":5}]
+}

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "relief": {
+    "valley_y": 222,
+    "ridge_spacing": 378,
+    "peak_height": 146,
+    "altitude_gain": 38,
+    "pass_width": 26,
+    "roughness": 14,
+    "transition": 32
+  },
+  "strata": [
+    {"thickness": 11, "color": "#60617a"},
+    {"thickness": 18, "color": "#4c5066"},
+    {"thickness": 13, "color": "#69667b"},
+    {"thickness": 22, "color": "#43445c"}
+  ],
+  "caves": {
+    "spacing": 306,
+    "radius": 97,
+    "height": 60,
+    "tunnel_height": 9,
+    "entrance_width": 20,
+    "entrance_every": 1,
+    "connector_every": 2,
+    "lower_offset": 74,
+    "wet_bonus": 7
+  },
+  "sediment": {"surface_depth": 6, "floor_depth": 4, "material": "CLAY"},
+  "water": {"spring_depth": 7, "pool_depth": 16, "seep_percent": 15, "delay_ticks": 180, "erosion_percent": 9}
+}

@@ -1,0 +1,516 @@
+{
+  "version": 1,
+  "materials": [
+    {
+      "id": 16,
+      "name": "SALT",
+      "motion": "grain",
+      "density": 170,
+      "palette": [
+        16773332,
+        15194296,
+        16313560
+      ]
+    },
+    {
+      "id": 17,
+      "name": "SALTCAKE",
+      "motion": "solid",
+      "density": 165,
+      "palette": [
+        12897232,
+        14738921,
+        14606821
+      ]
+    },
+    {
+      "id": 18,
+      "name": "COPPER",
+      "motion": "solid",
+      "density": 190,
+      "palette": [
+        14387795,
+        11886903,
+        10964273
+      ]
+    },
+    {
+      "id": 19,
+      "name": "PATINA",
+      "motion": "solid",
+      "density": 190,
+      "palette": [
+        4357737,
+        6267261,
+        7715735
+      ]
+    },
+    {
+      "id": 20,
+      "name": "CHIPS",
+      "motion": "grain",
+      "density": 48,
+      "palette": [
+        14458982,
+        10902328,
+        12221509
+      ]
+    },
+    {
+      "id": 21,
+      "name": "CHAR",
+      "motion": "grain",
+      "density": 38,
+      "palette": [
+        5194311,
+        3353904,
+        6771283
+      ]
+    },
+    {
+      "id": 22,
+      "name": "SILICA",
+      "motion": "grain",
+      "density": 150,
+      "palette": [
+        15259284,
+        13548134,
+        15852708
+      ]
+    },
+    {
+      "id": 23,
+      "name": "GLASS",
+      "motion": "solid",
+      "density": 145,
+      "palette": [
+        6668226,
+        9493722,
+        12054251
+      ]
+    },
+    {
+      "id": 24,
+      "name": "GYPSUM",
+      "motion": "grain",
+      "density": 143,
+      "palette": [
+        15261143,
+        14534843,
+        16773598
+      ]
+    },
+    {
+      "id": 25,
+      "name": "PLASTER",
+      "motion": "solid",
+      "density": 140,
+      "palette": [
+        13023154,
+        15326936,
+        15984096
+      ]
+    },
+    {
+      "id": 26,
+      "name": "PULP",
+      "motion": "grain",
+      "density": 45,
+      "palette": [
+        10992743,
+        9282384,
+        12635793
+      ]
+    },
+    {
+      "id": 27,
+      "name": "WETPULP",
+      "motion": "grain",
+      "density": 95,
+      "palette": [
+        6195298,
+        8889210,
+        7248512
+      ]
+    },
+    {
+      "id": 28,
+      "name": "PAPER",
+      "motion": "solid",
+      "density": 72,
+      "palette": [
+        15984557,
+        14271366,
+        15128471
+      ]
+    },
+    {
+      "id": 29,
+      "name": "VAPOR",
+      "motion": "gas",
+      "density": 8,
+      "palette": [
+        12442346,
+        14347765,
+        15857915
+      ],
+      "fuel": 38
+    },
+    {
+      "id": 30,
+      "name": "SNOW",
+      "motion": "grain",
+      "density": 55,
+      "palette": [
+        15135995,
+        12573159,
+        16252159
+      ]
+    },
+    {
+      "id": 31,
+      "name": "CERAMIC",
+      "motion": "solid",
+      "density": 160,
+      "palette": [
+        13141362,
+        15311757,
+        11690066
+      ]
+    }
+  ],
+  "reactions": [
+    {
+      "input": 16,
+      "contact": 9,
+      "output": 17,
+      "contact_ticks": 5,
+      "dry_loss": 1
+    },
+    {
+      "input": 18,
+      "contact": 9,
+      "output": 19,
+      "contact_ticks": 80,
+      "dry_loss": 1
+    },
+    {
+      "input": 20,
+      "threshold": 75,
+      "output": 21
+    },
+    {
+      "input": 22,
+      "threshold": 88,
+      "output": 23
+    },
+    {
+      "input": 24,
+      "contact": 9,
+      "output": 25,
+      "contact_ticks": 14,
+      "dry_loss": 1
+    },
+    {
+      "input": 26,
+      "contact": 9,
+      "output": 27,
+      "contact_ticks": 6,
+      "dry_loss": 1
+    },
+    {
+      "input": 27,
+      "threshold": 52,
+      "output": 28
+    },
+    {
+      "input": 28,
+      "threshold": 90,
+      "output": 8
+    },
+    {
+      "input": 30,
+      "threshold": 60,
+      "output": 29
+    },
+    {
+      "input": 2,
+      "threshold": 86,
+      "output": 31
+    }
+  ],
+  "stage": {
+    "stamps": [
+      {
+        "material": 4,
+        "rect": [
+          20,
+          160,
+          185,
+          4
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          20,
+          122,
+          4,
+          38
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          201,
+          122,
+          4,
+          38
+        ]
+      },
+      {
+        "material": 16,
+        "rect": [
+          32,
+          146,
+          153,
+          13
+        ]
+      },
+      {
+        "material": 9,
+        "rect": [
+          50,
+          128,
+          121,
+          18
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          228,
+          160,
+          185,
+          4
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          228,
+          122,
+          4,
+          38
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          409,
+          122,
+          4,
+          38
+        ]
+      },
+      {
+        "material": 18,
+        "rect": [
+          240,
+          146,
+          153,
+          13
+        ]
+      },
+      {
+        "material": 9,
+        "rect": [
+          258,
+          128,
+          121,
+          18
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          436,
+          160,
+          185,
+          4
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          436,
+          122,
+          4,
+          38
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          617,
+          122,
+          4,
+          38
+        ]
+      },
+      {
+        "material": 24,
+        "rect": [
+          448,
+          146,
+          153,
+          13
+        ]
+      },
+      {
+        "material": 9,
+        "rect": [
+          466,
+          128,
+          121,
+          18
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          644,
+          160,
+          185,
+          4
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          644,
+          122,
+          4,
+          38
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          825,
+          122,
+          4,
+          38
+        ]
+      },
+      {
+        "material": 22,
+        "rect": [
+          656,
+          146,
+          153,
+          13
+        ]
+      },
+      {
+        "material": 5,
+        "rect": [
+          674,
+          128,
+          121,
+          18
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          852,
+          160,
+          185,
+          4
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          852,
+          122,
+          4,
+          38
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          1033,
+          122,
+          4,
+          38
+        ]
+      },
+      {
+        "material": 20,
+        "rect": [
+          864,
+          146,
+          153,
+          13
+        ]
+      },
+      {
+        "material": 5,
+        "rect": [
+          882,
+          128,
+          121,
+          18
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          1060,
+          160,
+          185,
+          4
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          1060,
+          122,
+          4,
+          38
+        ]
+      },
+      {
+        "material": 4,
+        "rect": [
+          1241,
+          122,
+          4,
+          38
+        ]
+      },
+      {
+        "material": 30,
+        "rect": [
+          1072,
+          146,
+          153,
+          13
+        ]
+      },
+      {
+        "material": 5,
+        "rect": [
+          1090,
+          128,
+          121,
+          18
+        ]
+      }
+    ]
+  }
+}
