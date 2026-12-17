@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "landscape.schiefer",
+  "capability": "geology",
+  "enabled": true,
+  "requires": ["sandclock.world"],
+  "data": "geology.json"
+}

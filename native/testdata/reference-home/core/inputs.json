@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "bindings": [
+    {
+      "key": "space",
+      "action": "pause"
+    },
+    {
+      "key": "d",
+      "action": "drift"
+    },
+    {
+      "key": "a",
+      "action": "auto"
+    },
+    {
+      "key": "w",
+      "action": "water"
+    },
+    {
+      "key": "v",
+      "action": "watch"
+    },
+    {
+      "key": "m",
+      "action": "menu"
+    },
+    {
+      "key": "t",
+      "action": "cycle"
+    },
+    {
+      "key": "n",
+      "action": "nextday"
+    },
+    {
+      "key": "b",
+      "action": "dawn"
+    },
+    {
+      "key": "k",
+      "action": "clock"
+    },
+    {
+      "key": "0",
+      "action": "clear"
+    },
+    {
+      "key": "1",
+      "action": "rain"
+    },
+    {
+      "key": "2",
+      "action": "wind"
+    },
+    {
+      "key": "3",
+      "action": "snow"
+    },
+    {
+      "key": "4",
+      "action": "storm"
+    },
+    {
+      "key": "5",
+      "action": "fog"
+    },
+    {
+      "key": "h",
+      "action": "time"
+    },
+    {
+      "key": "j",
+      "action": "night"
+    },
+    {
+      "key": "p",
+      "action": "plugins"
+    }
+  ]
+}

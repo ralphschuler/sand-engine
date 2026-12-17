@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "species": [
+    {
+      "id": "Mallow",
+      "axiom": "FL",
+      "rules": [
+        {
+          "weight": 3,
+          "text": "F[+FL]F[-FL]F"
+        },
+        {
+          "weight": 2,
+          "text": "F[-FL]F[+FL]F"
+        }
+      ],
+      "angle": 39,
+      "length": 3,
+      "iterations": 2,
+      "moisture": 24,
+      "spread": 19,
+      "crown": 3
+    },
+    {
+      "id": "Alder",
+      "axiom": "FFL",
+      "rules": [
+        {
+          "weight": 2,
+          "text": "FF[-FL][+FL]F"
+        },
+        {
+          "weight": 1,
+          "text": "F[+FL]F[-FL]F"
+        }
+      ],
+      "angle": 28,
+      "length": 4,
+      "iterations": 2,
+      "moisture": 78,
+      "spread": 20,
+      "crown": 6
+    },
+    {
+      "id": "Pine",
+      "axiom": "FFL",
+      "rules": [
+        {
+          "weight": 4,
+          "text": "F[-FL][+FL]FF"
+        },
+        {
+          "weight": 1,
+          "text": "FF[-FL][+FL]F"
+        }
+      ],
+      "angle": 55,
+      "length": 5,
+      "iterations": 2,
+      "moisture": 39,
+      "spread": 13,
+      "crown": 5
+    },
+    {
+      "id": "Willow",
+      "axiom": "FL",
+      "rules": [
+        {
+          "weight": 4,
+          "text": "FF[+F[+FL]FL][-F[-FL]FL]F"
+        },
+        {
+          "weight": 1,
+          "text": "FF[-F[-FL]FL][+F[+FL]FL]"
+        }
+      ],
+      "angle": 51,
+      "length": 3,
+      "iterations": 2,
+      "moisture": 90,
+      "spread": 13,
+      "crown": 4
+    },
+    {
+      "id": "Acacia",
+      "axiom": "FFL",
+      "rules": [
+        {
+          "weight": 4,
+          "text": "FF[+F[-FL]FL][-F[+FL]FL]"
+        },
+        {
+          "weight": 1,
+          "text": "FF[-FL][+FL]F"
+        }
+      ],
+      "angle": 58,
+      "length": 4,
+      "iterations": 2,
+      "moisture": 15,
+      "spread": 13,
+      "crown": 7
+    }
+  ]
+}

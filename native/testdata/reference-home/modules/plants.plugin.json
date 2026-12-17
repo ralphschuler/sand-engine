@@ -1,0 +1,1 @@
+{"version":1,"id":"garden.trees","capability":"plants","requires":["sandclock.world"],"enabled":true,"data":"plants.json"}

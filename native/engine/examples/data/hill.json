@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "id": "hill",
+  "materials": [
+    {"key": "ore", "motion": "solid", "density": 121, "palette": [5554250]}
+  ]
+}
