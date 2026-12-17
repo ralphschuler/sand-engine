@@ -2,6 +2,7 @@
 """Build a read-only macOS app and test an isolated drag-to-Applications install."""
 import argparse
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -48,8 +49,10 @@ def build_app(root, binary, arch, version):
     resource = contents / "Resources"
     macos.mkdir(parents=True)
     resource.mkdir()
-    run("lipo", "-verify_arch", arch, binary)
-    shutil.copy2(binary, macos / "sand-host")
+    for executable in ("sand-host", "sand-update"):
+        source = binary.with_name(executable)
+        run("lipo", "-verify_arch", arch, source)
+        shutil.copy2(source, macos / executable)
     run("xcrun", "swiftc", "-O", "-target", f"{arch}-apple-macos11.0",
         "-framework", "AppKit", "-o", macos / LAUNCHER, MAC_SOURCES / "Launcher.swift")
     run("lipo", "-verify_arch", arch, macos / LAUNCHER)
@@ -65,26 +68,37 @@ def build_app(root, binary, arch, version):
     }), encoding="utf-8")
     shutil.copy2(REPO / "LICENSE", resource / "LICENSE")
     # Sign the controlled nested host before sealing the surrounding app.
-    run("codesign", "--force", "--sign", "-", "--timestamp=none",
-        "--identifier", f"{APP_ID}.host", macos / "sand-host")
+    for executable in ("sand-host", "sand-update"):
+        run("codesign", "--force", "--sign", "-", "--timestamp=none",
+            "--identifier", f"{APP_ID}.{executable}", macos / executable)
     run("codesign", "--force", "--sign", "-", "--timestamp=none", app)
     run("codesign", "--verify", "--deep", "--strict", app)
 
 
-def validate_app(app, version):
+def validate_app(app, version, home):
+    home.mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("SANDCLOCK_", "DYLD_"))}
+    env["HOME"] = str(home)
     run("codesign", "--verify", "--deep", "--strict", app)
     launcher = app / "Contents" / "MacOS" / LAUNCHER
-    checked = run(launcher, "--verify-bundle", capture_output=True, timeout=30)
+    checked = run(launcher, "--verify-bundle", capture_output=True, timeout=30, env=env)
     text = checked.stdout.decode().strip()
     if text != f"Sand Engine {version} launcher and bundled demo OK":
         raise RuntimeError(f"Launcher validation did not pass: {text}")
+    updater = app / "Contents" / "MacOS" / "sand-update"
+    run(updater, "--help", capture_output=True, timeout=15, env=env)
+    blocked = subprocess.run([str(updater)], capture_output=True, timeout=15, check=False, env=env)
+    if blocked.returncode == 0 or b"Refusing to replace anything inside Sand Engine.app" not in blocked.stderr:
+        raise RuntimeError("Bundled updater exposed a self-replacement path")
     resources = app / "Contents" / "Resources"
     render = run(
         app / "Contents" / "MacOS" / "sand-host", "--home", resources / "DemoMod",
-        "--offline", "--frames", "--cpu", "--still", capture_output=True, timeout=60,
+        "--offline", "--frames", "--cpu", "--still", capture_output=True, timeout=60, env=env,
     )
     if len(render.stdout) != 1280 * 400 * 4 or not any(render.stdout):
         raise RuntimeError("Bundled host did not render a non-empty demo frame")
+    if (home / "Library/Application Support/Sand Engine Verified Host").exists():
+        raise RuntimeError("Default offline launch created an update cache")
     print(text, flush=True)
 
 
@@ -115,7 +129,7 @@ def build_image(binary, arch, version, out):
             mock_applications.mkdir()
             destination = mock_applications / APP
             run("ditto", mount / APP, destination)
-            validate_app(destination, version)
+            validate_app(destination, version, root / "Test Home")
         finally:
             run("hdiutil", "detach", mount)
         shutil.copyfile(image, out)

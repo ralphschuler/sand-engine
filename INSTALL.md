@@ -27,7 +27,9 @@ Neben jedem Archiv liegt `<Dateiname>.sha256`. Zum Prüfen unter Linux `sha256su
 2. **Sand Engine** auf die Verknüpfung **Applications** ziehen, dann aus **Programme** öffnen.
 3. **Open Demo** startet eine mitgelieferte Sandbox. **Choose Mod Folder…** öffnet einen separat entpackten Mod-Ordner, zum Beispiel Sandclock. Beides läuft offline; Mods und Spielstände bleiben außerhalb des App-Pakets.
 
-Die App trägt eine Ad-hoc-Signatur, aber keine Apple-Notarisierung. macOS kann daher den Start eines aus dem Internet geladenen Exemplars blockieren. Für die App eine neuere DMG installieren, statt einzelne Dateien in `Sand Engine.app` auszutauschen. Der optionale Updater unten gilt nur für die portablen Archive, nicht für das versiegelte App-Paket.
+Die App trägt eine Ad-hoc-Signatur, aber keine Apple-Notarisierung. macOS kann daher den Start eines aus dem Internet geladenen Exemplars blockieren. Für neue Versionen der App-Oberfläche eine neue DMG installieren, statt einzelne Dateien in `Sand Engine.app` auszutauschen.
+
+**Optionale Host-Updates in der App:** `Check for verified host updates before launch` einmal aktivieren. Vor dem Öffnen einer Mod sucht die App nach einer neueren stabilen Host-Version. Sie prüft die Ed25519-Signatur des Release-Manifests, die Mac-Architektur und die Prüfsumme. Der Cache in `~/Library/Application Support/Sand Engine Verified Host` enthält nur signierte Daten, keinen dauerhaft ausführbaren Host. Bei einer späteren Nutzung prüft die App den Cache erneut. Ist kein passender verifizierter Host verfügbar, läuft der mitgelieferte Host weiter. Ohne Häkchen gibt es keine Update-Anfragen und die App verwendet immer den mitgelieferten Offline-Host. Mod-Ordner, Spielstände und das versiegelte App-Paket werden vom Updater nicht geändert.
 
 ## Portable Archive entpacken und im Terminal starten
 
@@ -51,7 +53,7 @@ Windows (PowerShell):
 
 Der Host ohne Mod zeigt ein leeres Fenster. `--offline` benötigt keinen Internetzugriff. Wenn die Grafikbeschleunigung Probleme macht, zusätzlich `--cpu` verwenden. Die tar.gz- und ZIP-Downloads sind portable Archive. Falls das Betriebssystem einen Unbekannt-Hinweis zeigt, zuerst Herkunft und Prüfsumme prüfen.
 
-## Optionale automatische Host-Updates
+## Optionale automatische Host-Updates für portable Archive
 
 Der normale Start mit `sand-host` bleibt offline und ändert die Installation nicht. Wenn du automatisch vor jedem Start auf eine neue stabile Version prüfen möchtest, starte stattdessen so:
 

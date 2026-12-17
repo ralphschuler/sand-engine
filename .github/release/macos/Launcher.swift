@@ -5,15 +5,20 @@ enum Runtime {
     static let host = Bundle.main.url(forAuxiliaryExecutable: "sand-host")
     static let example = Bundle.main.resourceURL?.appendingPathComponent("DemoMod", isDirectory: true)
 
-    static func command(for mod: URL, check: Bool) throws -> Process {
+    static func command(for mod: URL, check: Bool, updates: Bool = false) throws -> Process {
         guard let host = host else {
             throw NSError(domain: "SandEngine", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "The bundled Sand Engine runtime is missing."
             ])
         }
         let process = Process()
-        process.executableURL = host
-        process.arguments = ["--home", mod.path, "--offline"] + (check ? ["--check"] : [])
+        if updates && !check, let updater = Bundle.main.url(forAuxiliaryExecutable: "sand-update") {
+            process.executableURL = updater
+            process.arguments = ["--mac-app-run", mod.path]
+        } else {
+            process.executableURL = host
+            process.arguments = ["--home", mod.path, "--offline"] + (check ? ["--check"] : [])
+        }
         // The Finder app never inherits shell overrides for models, downloads, or save paths.
         process.environment = ProcessInfo.processInfo.environment.filter {
             !$0.key.hasPrefix("SANDCLOCK_") && !$0.key.hasPrefix("DYLD_")
@@ -43,11 +48,14 @@ final class Launcher: NSObject, NSApplicationDelegate {
     private let runDemo = NSButton(title: "Open Demo", target: nil, action: nil)
     private let openMod = NSButton(title: "Choose Mod Folder…", target: nil, action: nil)
     private let status = NSTextField(labelWithString: "Offline. Your mods and saves remain untouched.")
+    private let updates = NSButton(checkboxWithTitle: "Check for verified host updates before launch", target: nil, action: nil)
+    private let updatePreference = "verifiedHostUpdates"
+
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenus()
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 468, height: 264),
+            contentRect: NSRect(x: 0, y: 0, width: 494, height: 304),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered, defer: false
         )
@@ -62,7 +70,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
 
         let title = NSTextField(labelWithString: "Sand Engine")
         title.font = .systemFont(ofSize: 28, weight: .semibold)
-        let subtitle = NSTextField(labelWithString: "Version " + Runtime.version + "   ·   macOS")
+        let subtitle = NSTextField(labelWithString: "App version " + Runtime.version + "   ·   macOS")
         subtitle.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         subtitle.textColor = .secondaryLabelColor
         let headings = NSStackView(views: [title, subtitle])
@@ -88,7 +96,12 @@ final class Launcher: NSObject, NSApplicationDelegate {
 
         status.font = .systemFont(ofSize: 12)
         status.textColor = .secondaryLabelColor
-        let stack = NSStackView(views: [header, guide, buttons, status])
+        updates.target = self
+        updates.action = #selector(updatePreferenceChanged)
+        updates.state = UserDefaults.standard.bool(forKey: updatePreference) ? .on : .off
+        updates.toolTip = "Only the host can update. Install a new DMG to update this app wrapper."
+        if updates.state == .on { status.stringValue = "Host signature is checked before any update is run." }
+        let stack = NSStackView(views: [header, guide, buttons, updates, status])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 18
@@ -130,6 +143,14 @@ final class Launcher: NSObject, NSApplicationDelegate {
         true
     }
 
+    @objc private func updatePreferenceChanged() {
+        let enabled = updates.state == .on
+        UserDefaults.standard.set(enabled, forKey: updatePreference)
+        status.stringValue = enabled
+            ? "Host signature is checked before any update is run."
+            : "Offline. Your mods and saves remain untouched."
+    }
+
     @objc private func demo() {
         guard let path = Runtime.example else { return }
         launch(path)
@@ -151,22 +172,29 @@ final class Launcher: NSObject, NSApplicationDelegate {
     private func launch(_ mod: URL) {
         guard running == nil else { return }
         do {
-            try Runtime.validate(mod)
-            let process = try Runtime.command(for: mod, check: false)
-            process.terminationHandler = { [weak self] _ in
+            let autoUpdate = updates.state == .on
+            if !autoUpdate { try Runtime.validate(mod) }
+            let process = try Runtime.command(for: mod, check: false, updates: autoUpdate)
+            process.terminationHandler = { [weak self] completed in
                 DispatchQueue.main.async {
                     guard let self = self else { return }
                     self.running = nil
                     self.runDemo.isEnabled = true
                     self.openMod.isEnabled = true
-                    self.status.stringValue = "Ready to open another mod."
+                    self.updates.isEnabled = true
+                    self.status.stringValue = completed.terminationStatus == 0
+                        ? "Ready to open another mod."
+                        : "The selected mod could not run. Try the demo or another folder."
                 }
             }
             try process.run()
             running = process
             runDemo.isEnabled = false
             openMod.isEnabled = false
-            status.stringValue = "Simulation running. Close it to open another mod."
+            updates.isEnabled = false
+            status.stringValue = autoUpdate
+                ? "Checking for a signed host, then opening the simulation…"
+                : "Simulation running. Close it to open another mod."
         } catch {
             let alert = NSAlert()
             alert.messageText = "Could not open this mod"
