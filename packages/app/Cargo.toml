@@ -27,7 +27,7 @@ gpu-lab = ["dep:wgpu"]
 version = "26"
 optional = true
 default-features = false
-features = ["std", "vulkan-portability", "vulkan", "wgsl"]
+features = ["std", "metal", "vulkan-portability", "vulkan", "wgsl"]
 
 [[example]]
 name = "heat_gpu"
