@@ -28,6 +28,14 @@ impl ElectricalNode {
     }
 }
 
+/// Dissipation assigned to a connection for one tick, in joules.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ElectricalHeat {
+    pub a: usize,
+    pub b: usize,
+    pub joules: f64,
+}
+
 /// Passive resistive connections between capacitors. Each step reads a voltage
 /// snapshot, transfers charge simultaneously and records dissipated joules.
 pub struct ElectricalNetwork {
@@ -103,6 +111,11 @@ impl ElectricalNetwork {
         self.heat
     }
     pub fn step(&mut self) {
+        self.step_with_heat();
+    }
+    /// Returns per-connection heat apportioned by pre-step I²R. Allocation is
+    /// conservative across the tick, but is a discrete network approximation.
+    pub fn step_with_heat(&mut self) -> Vec<ElectricalHeat> {
         let mut conductance = vec![0.0; self.nodes.len()];
         for (&(a, b), &(r, threshold)) in &self.edges {
             if (self.voltage(a).unwrap() - self.voltage(b).unwrap()).abs() < threshold {
@@ -126,17 +139,35 @@ impl ElectricalNetwork {
             });
         let before = self.stored_energy_j();
         let mut delta = vec![0.0; self.nodes.len()];
+        let mut weights = Vec::new();
         for (&(a, b), &(r, threshold)) in &self.edges {
             if (self.voltage(a).unwrap() - self.voltage(b).unwrap()).abs() < threshold {
                 continue;
             }
             let q = (self.voltage(a).unwrap() - self.voltage(b).unwrap()) / r * self.dt * scale;
+            let weight = q * (self.voltage(a).unwrap() - self.voltage(b).unwrap());
+            if weight > 0.0 {
+                weights.push((a, b, weight));
+            }
             delta[a] -= q;
             delta[b] += q;
         }
         for (n, d) in self.nodes.iter_mut().zip(delta) {
             n.charge += d;
         }
-        self.heat += (before - self.stored_energy_j()).max(0.0);
+        let dissipated = (before - self.stored_energy_j()).max(0.0);
+        self.heat += dissipated;
+        let total: f64 = weights.iter().map(|(_, _, weight)| weight).sum();
+        if total == 0.0 {
+            return Vec::new();
+        }
+        weights
+            .into_iter()
+            .map(|(a, b, weight)| ElectricalHeat {
+                a,
+                b,
+                joules: dissipated * (weight / total),
+            })
+            .collect()
     }
 }

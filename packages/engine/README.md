@@ -146,8 +146,10 @@ Zeitschrittbegrenzung verhindert Überschwingen, verlangsamt aber alle Verbindun
 wenn ein einzelner Widerstand sehr klein ist. Das ist eine Spielnäherung.
 
 Das Netzwerk ist noch nicht mit Materialzellen, räumlichen elektrischen Feldern,
-Wärme, Plasma, Wolken, Vulkan oder Wetter verbunden. Wärme wird bilanziert,
-aber noch keiner Zelle zugeführt. Die Schwellenspannung ist kein räumliches
+Plasma, Wolken, Vulkan oder Wetter verbunden. `step_with_heat` liefert
+Verbindungswärme, die ein Aufrufer über `add_thermal_energy_j` in Zellen
+eintragen kann. Die Zuordnung und eine Transaktion über alle betroffenen
+Zellen erfolgen noch nicht automatisch. Die Schwellenspannung ist kein räumliches
 Durchschlagsfeld. Ohne diese Kopplungen entsteht noch kein Blitz.
 
 ```sh

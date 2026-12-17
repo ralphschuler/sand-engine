@@ -26,4 +26,4 @@ mod light;
 pub use light::{LightEmitter, LightField, MAX_LIGHT_EMITTERS, MAX_LIGHT_RADIUS};
 
 mod electricity;
-pub use electricity::{ElectricalNetwork, ElectricalNode};
+pub use electricity::{ElectricalHeat, ElectricalNetwork, ElectricalNode};

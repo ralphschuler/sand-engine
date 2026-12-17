@@ -120,3 +120,26 @@ fn insulating_gap_conducts_only_above_breakdown_voltage() {
     assert_eq!(stopped, g.voltage(a));
     assert!(g.connect_breakdown(a, c, 1.0, f64::NAN).is_err());
 }
+
+#[test]
+fn tick_returns_local_dissipation_without_creating_energy() {
+    let mut g = ElectricalNetwork::new(0.1).unwrap();
+    for (c, v) in [(1., 20.), (2., 0.), (3., -5.), (1., 4.)] {
+        g.add_node(ElectricalNode::new(c, v).unwrap()).unwrap();
+    }
+    for (a, b, r) in [(0, 1, 1.), (0, 2, 1.), (0, 3, 1.), (1, 2, 3.)] {
+        g.connect(a, b, r).unwrap()
+    }
+    let before = g.stored_energy_j();
+    let step = g.step_with_heat();
+    let sum = step.iter().map(|edge| edge.joules).sum::<f64>();
+    assert_eq!(step.len(), 4);
+    assert!(step.iter().all(|edge| edge.joules > 0. && edge.a < edge.b));
+    assert!((sum - g.heat_j()).abs() < 1e-10);
+    assert!((before - g.stored_energy_j() - sum).abs() < 1e-10);
+    g.disconnect(0, 1);
+    assert!(g
+        .step_with_heat()
+        .iter()
+        .all(|edge| (edge.a, edge.b) != (0, 1)));
+}

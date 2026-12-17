@@ -656,6 +656,11 @@ impl MaterialWorld {
         })
     }
 
+    /// Add or remove caller-accounted joules at a cell, atomically.
+    pub fn add_thermal_energy_j(&mut self, x: usize, y: usize, joules: f64) -> io::Result<()> {
+        self.thermal.add_energy_j(x, y, joules)
+    }
+
     /// Sensible thermal energy in joules relative to the configured ambient temperature.
     /// Replacements and mass edits may change this value without a recorded transfer.
     pub fn thermal_energy_j(&self) -> f64 {
