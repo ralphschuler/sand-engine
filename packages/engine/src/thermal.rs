@@ -456,6 +456,7 @@ impl ThermalWorld {
             );
         }
         let mut transfers = BTreeMap::<Point, f64>::new();
+        let mut next_active = BTreeSet::new();
         for (src, dst, joules) in requested {
             let donor = &limits[&src];
             let recipient = &limits[&dst];
@@ -469,10 +470,14 @@ impl ThermalWorld {
                 .min(donor_cap / donor.sent_j)
                 .min(recipient_cap / recipient.received_j);
             let accepted = joules * factor;
+            if accepted > 1e-12 {
+                next_active.insert(src);
+                next_active.insert(dst);
+            }
             *transfers.entry(src).or_default() -= accepted;
             *transfers.entry(dst).or_default() += accepted;
         }
-        self.active.clear();
+        self.active = next_active;
         for (p, energy) in transfers {
             if energy.abs() <= 1e-12 {
                 continue;

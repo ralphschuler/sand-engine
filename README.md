@@ -21,3 +21,5 @@ cargo run --locked -p sand-host --bin sand-host -- --mod-window packages/mods/ex
 Der gemeinsame Cargo-Workspace besitzt `Cargo.lock` und `target/`. Release-Artefakte werden separat unter `release-out/` gebaut. Die Manifeste der Mods sind keine Cargo-Pakete; Änderungen an einem Mod erfordern keine Spielregeln im Rust-Host.
 
 Ältere Versions-Tags behalten ihr ursprüngliches Layout. Bestehende Downloads, Mod-Verzeichnisse, Spielstände und Update-Vertrauensschlüssel bleiben unverändert. Die Legacy-Testdaten der App bleiben unter `packages/app/testdata`; sie sind keine zweite Distribution von Sandclock.
+
+[Architekturprüfung, Elementereignisse und Ausbauplan](ARCHITECTURE.md)
