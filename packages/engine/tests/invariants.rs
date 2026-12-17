@@ -234,3 +234,20 @@ fn crowded_motion_preserves_identity_and_ignores_insertion_order() {
         }
     }
 }
+
+#[test]
+fn material_world_exposes_measurable_thermal_energy_across_movement_and_conduction() {
+    let mut v = data();
+    v["reactions"] = json!([]);
+    let mut w = world(v);
+    w.place(63, 15, "demo:iron", 100.).unwrap();
+    w.place(64, 15, "demo:water", 20.).unwrap();
+    let initial = 80. * 7870. * 1e-6 * 450.;
+    assert!((w.thermal_energy_j() - initial).abs() < 1e-9);
+    for _ in 0..50 {
+        w.step();
+        assert!((w.thermal_energy_j() - initial).abs() < 1e-9);
+    }
+    w.move_cell((63, 15), (62, 15)).unwrap();
+    assert!((w.thermal_energy_j() - initial).abs() < 1e-9);
+}
