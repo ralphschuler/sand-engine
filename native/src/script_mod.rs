@@ -181,6 +181,14 @@ fn sandbox(read_time: bool) -> Engine {
 
 impl ScriptMod {
     pub fn load(home: &Path) -> io::Result<Self> {
+        Self::load_with_time_policy(home, true)
+    }
+
+    pub(crate) fn load_for_contact_rules(home: &Path) -> io::Result<Self> {
+        Self::load_with_time_policy(home, false)
+    }
+
+    fn load_with_time_policy(home: &Path, allow_time: bool) -> io::Result<Self> {
         let root = home.canonicalize()?;
         let file = Path::new("mod.json");
         let text = read_scoped(&root, file, MAX_MANIFEST_BYTES)
@@ -200,6 +208,9 @@ impl ScriptMod {
         let mut read_time = false;
         for capability in &manifest.capabilities {
             match capability.as_str() {
+                "time.read" if !allow_time => {
+                    return Err(invalid("mod.json: time.read is not available in Core contact scripts"));
+                }
                 "time.read" if !read_time => read_time = true,
                 "time.read" => return Err(invalid("mod.json: duplicate capability time.read")),
                 other => return Err(invalid(format!("mod.json: unknown capability {other}"))),

@@ -72,7 +72,8 @@ same instant. Unknown capability names are rejected. The host does not provide
 time zones, location, a calendar or astronomy; interpretation belongs in mods.
 For reproducible headless fixtures, append `--at-unix SECONDS` after the event
 or its optional JSON object. The override supplies just the read-only capability
-and never adds a timestamp to `event.input`.
+and never adds a timestamp to `event.input`. Core contact packages cannot
+request `time.read`; contact outcomes remain reproducible from simulation inputs.
 
 A mod can point to a separate relative JSON `settings` file from `mod.json`. Its values arrive as `event.settings` and are reloaded with the package. Rhai does not open that file itself.
 

@@ -106,3 +106,46 @@ fn live_dispatch_uses_host_utc_seconds() {
     assert!((before..=after).contains(&utc));
     assert_eq!(writes[2].value.as_i64(), Some(utc));
 }
+
+#[test]
+fn core_contacts_cannot_opt_in_to_wall_clock_at_startup_or_reload() {
+    use sand_host::core_scene::CoreWorld;
+
+    let dir = package(None);
+    let mut materials: Value = serde_json::from_str(include_str!(
+        "../examples/core-materials-v2/materials.json"
+    )).unwrap();
+    let root = dir.path();
+    let path = root.join("mod.json");
+    let mut manifest: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let handler = manifest["events"].as_object_mut().unwrap().remove("runtime.update").unwrap();
+    manifest["events"]["contact.change"] = handler;
+    std::fs::write(&path, manifest.to_string()).unwrap();
+    std::fs::write(
+        root.join("scripts/tick.rhai"),
+        r#"fn tick(event) { #{"test_time:outcome":"rust"} }"#,
+    ).unwrap();
+    materials["reactions"] = json!([{
+        "id":"test_time:change", "on":"contact", "target":"core:iron",
+        "neighbor":"core:water", "afterSeconds":0.12, "scriptEvent":"contact.change",
+        "outcomes":{"rust":{"replaceTargetWith":"core:rust"}}
+    }]);
+    std::fs::write(root.join("materials.json"), materials.to_string()).unwrap();
+    std::fs::write(root.join("world.json"), json!({
+        "version":2,"width":2,"height":1,"particles":[
+            {"x":0,"y":0,"element":"core:iron"}, {"x":1,"y":0,"element":"core:water"}
+        ]
+    }).to_string()).unwrap();
+    let mut active = CoreWorld::load(root, root).unwrap();
+    manifest["capabilities"] = json!(["time.read"]);
+    std::fs::write(path, manifest.to_string()).unwrap();
+
+    let startup_error = CoreWorld::load(root, root).err().expect("Core must reject wall clock");
+    assert!(startup_error.to_string().contains("time.read is not available in Core contact scripts"));
+    let reload_error = active.try_reload().unwrap_err();
+    assert!(reload_error.to_string().contains("time.read is not available in Core contact scripts"));
+    for _ in 0..4 {
+        active.step();
+    }
+    assert_eq!(active.material(0, 0), Some("core:rust"));
+}
