@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    branches: ['next']
 
 permissions:
   contents: read
@@ -31,14 +32,17 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Check workflow and dependency-update configuration
+        run: python3 -m unittest discover -s .github/tests
+
       - name: Choose target matrix and validate release tag
         id: matrix
         shell: bash
         run: |
           version=$(cargo metadata --locked --no-deps --format-version=1 |
             jq -er '.packages[] | select(.name == "sand-host") | .version')
-          case "$GITHUB_EVENT_NAME" in
-            push)
+          case "$GITHUB_REF_TYPE" in
+            tag)
               if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF_NAME" != "v$version" ]]; then
                 echo "::error::Release tag must be v$version (the sand-host version)."
                 exit 1
@@ -85,6 +89,18 @@ jobs:
           TARGET: ${{ matrix.target }}
         shell: bash
         run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target "$TARGET"
+
+      - name: Cache Cargo downloads and incremental builds
+        if: github.ref_type != 'tag'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('**/Cargo.lock') }}-
 
       - name: Test workspace on native runner
         if: '!matrix.cross'
@@ -156,7 +172,7 @@ jobs:
           retention-days: 7
 
   release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
     needs: [plan, package]
     runs-on: ubuntu-22.04
     timeout-minutes: 10
