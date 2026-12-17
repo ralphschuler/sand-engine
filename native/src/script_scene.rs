@@ -78,6 +78,7 @@ struct Scene {
     width: usize,
     height: usize,
     background: Binding<String>,
+    ambient: Option<Binding<u8>>,
     #[serde(default)]
     circles: Vec<Circle>,
     #[serde(default)]
@@ -94,6 +95,7 @@ struct Disc {
 
 struct Drawing {
     background: u32,
+    ambient: u8,
     circles: Vec<Disc>,
 }
 
@@ -197,8 +199,13 @@ impl Scene {
                 color: color(&c.color.resolve(state, owner)?)?,
             });
         }
+        let ambient = self
+            .ambient
+            .as_ref()
+            .map_or(Ok(255), |value| value.resolve(state, owner))?;
         Ok(Drawing {
             background,
+            ambient,
             circles,
         })
     }
@@ -333,7 +340,17 @@ impl ScriptScene {
         Ok(true)
     }
 
+    pub fn ambient(&self) -> u8 {
+        self.drawing.ambient
+    }
+
     pub fn frame(&self) -> Vec<u32> {
+        let mut pixels = self.background_frame();
+        self.draw_buttons(&mut pixels);
+        pixels
+    }
+
+    pub(crate) fn background_frame(&self) -> Vec<u32> {
         let (w, h) = self.size();
         let mut pixels = vec![self.drawing.background; w * h];
         for c in &self.drawing.circles {
@@ -349,20 +366,33 @@ impl ScriptScene {
                 }
             }
         }
+        pixels
+    }
+
+    pub(crate) fn draw_buttons(&self, pixels: &mut [u32]) {
+        let w = self.config.width;
         for b in &self.config.buttons {
             let shade = color(&b.color).expect("layout colors checked");
             for y in b.y..b.y + b.height {
                 pixels[y * w + b.x..y * w + b.x + b.width].fill(shade);
             }
-            crate::tools::label(&mut pixels, w, b.x + 3, b.y + 2, &b.label, 0xffffff, 1);
+            crate::tools::label(pixels, w, b.x + 3, b.y + 2, &b.label, 0xffffff, 1);
         }
-        pixels
     }
 }
 
 /// Open a separate opt-in v2 preview. The v1 window path is unchanged.
 #[allow(deprecated)]
 pub fn window(home: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    window_with_core(home, None)
+}
+
+/// Start the opt-in v2 window with an independent, UI-free material core.
+#[allow(deprecated)]
+pub fn window_with_core(
+    home: &Path,
+    core: Option<&Path>,
+) -> Result<(), Box<dyn std::error::Error>> {
     use std::{
         num::NonZeroU32,
         sync::Arc,
@@ -378,6 +408,10 @@ pub fn window(home: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let mut scene = ScriptScene::load(&home)?;
     let watcher = scene.watcher(&home)?;
     let (w, h) = scene.size();
+    let mut world = core
+        .map(|folder| crate::core_scene::CoreWorld::load(folder, &home))
+        .transpose()?;
+    let mut next_physics = Instant::now();
     let events = EventLoop::new()?;
     let win = Arc::new(
         events.create_window(
@@ -390,7 +424,10 @@ pub fn window(home: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let mut surface = softbuffer::Surface::new(&ctx, win.clone())?;
     let mut cursor = None;
     let mut previous = None;
-    let mut pixels = scene.frame();
+    let compose = |scene: &ScriptScene, world: Option<&crate::core_scene::CoreWorld>| {
+        world.map_or_else(|| Ok(scene.frame()), |world| world.frame(scene))
+    };
+    let mut pixels = compose(&scene, world.as_ref())?;
     let mut last_error: Option<String> = None;
     let sample_point = |x: f64, y: f64, size: winit::dpi::PhysicalSize<u32>| {
         if x < 0.0 || y < 0.0 || x >= f64::from(size.width) || y >= f64::from(size.height) {
@@ -489,37 +526,63 @@ pub fn window(home: &Path) -> Result<(), Box<dyn std::error::Error>> {
                 return;
             }
             Event::AboutToWait => {
-                el.set_control_flow(ControlFlow::WaitUntil(
-                    Instant::now() + Duration::from_secs(1),
-                ));
+                let current = Instant::now();
+                let mut changed = false;
+                let mut deadline = current + Duration::from_secs(1);
+                if let Some(world) = &mut world {
+                    let dt = world.tick_duration().max(Duration::from_millis(8));
+                    for _ in 0..4 {
+                        if next_physics > current {
+                            break;
+                        }
+                        world.step();
+                        next_physics += dt;
+                        changed = true;
+                    }
+                    if next_physics <= current {
+                        next_physics = current + dt;
+                    }
+                    deadline = deadline.min(next_physics);
+                }
+                el.set_control_flow(ControlFlow::WaitUntil(deadline));
                 if let Some(candidate) = watcher.poll() {
                     match scene.apply_reload(candidate) {
-                        Ok(()) => previous = None,
+                        Ok(()) => {
+                            previous = None;
+                            changed = true;
+                        }
                         Err(err) => eprintln!("Script preview kept the previous mod: {err}"),
                     }
                 }
-
                 let now = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map(|d| d.as_secs())
                     .unwrap_or_default();
                 if previous == Some(now) {
-                    return;
+                    Ok(changed)
+                } else {
+                    previous = Some(now);
+                    scene
+                        .dispatch("clock.changed", json!({"unixSeconds":now}))
+                        .map(|_| true)
                 }
-                previous = Some(now);
-                scene
-                    .dispatch("clock.changed", json!({"unixSeconds":now}))
-                    .map(|_| true)
             }
             _ => return,
         };
+        let update = update.and_then(|dirty| {
+            if dirty {
+                compose(&scene, world.as_ref()).map(Some)
+            } else {
+                Ok(None)
+            }
+        });
         match update {
-            Ok(true) => {
+            Ok(Some(rendered)) => {
                 last_error = None;
-                pixels = scene.frame();
+                pixels = rendered;
                 win.request_redraw();
             }
-            Ok(false) => {}
+            Ok(None) => {}
             Err(err) => {
                 let message = err.to_string();
                 if last_error.as_ref() != Some(&message) {

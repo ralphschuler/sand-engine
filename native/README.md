@@ -63,3 +63,28 @@ not astronomical accuracy. The preview also checks the active manifest, scene an
 the previous v1 world, saves, climate or menus.
 
 A mod can point to a separate relative JSON `settings` file from `mod.json`. Its values arrive as `event.settings` and are reloaded with the package. Rhai does not open that file itself.
+
+### Combine a UI-free Core with a lighting mod
+
+```sh
+cargo run --manifest-path native/Cargo.toml --locked --bin sand-host -- \
+  --mod-window native/examples/script-mod-v2 --core native/examples/core-materials-v2
+```
+
+The Core folder contains only `materials.json`: density, friction, heat,
+optics, custom cell fields and contact rules. The scene mod owns `world.json`
+(initial cells), the camera-sized scene, settings and Rhai handlers. Its UI
+knows no material rules. Rust determines gravity, buoyancy, lateral slip,
+heat, contact reactions, emissive lighting and line-of-sight shadows. In the
+example, EVENING changes the ambient lighting through a mod-owned binding;
+the lantern continues to light adjacent cells and the wall still casts a
+shadow. The example's clock animation is only a demonstration, not ephemeris.
+
+The v2 cellular solver is bounded and deterministic at a fixed timestep.
+Effective density and a uniform cell volume determine mass; buoyancy uses
+the configured ambient density. Granules can displace lighter fluids and
+friction reduces lateral slip. This is not a continuous gas/rigid-body
+solver; there is no pressure, spectral reflection, or full fluid turbulence.
+The v1 window and existing save files are unaffected. Hot reload in this
+preview applies to the scene mod and its scripts/settings, not the live core
+material grid.

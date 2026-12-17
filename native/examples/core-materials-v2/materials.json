@@ -1,0 +1,190 @@
+{
+  "version": 2,
+  "ambientC": 20,
+  "tickSeconds": 0.06,
+  "cellVolumeM3": 1e-06,
+  "fields": {
+    "core-demo:wetness": {
+      "type": "number",
+      "unit": "fraction",
+      "default": 0,
+      "min": 0,
+      "max": 1
+    }
+  },
+  "elements": {
+    "core:stone": {
+      "behavior": "solid",
+      "appearance": {
+        "colorRange": [
+          "#5C6478",
+          "#828793"
+        ]
+      },
+      "physics": {
+        "densityKgPerM3": 2500,
+        "friction": 0.8
+      },
+      "thermal": {
+        "conductivityWPerMK": 1.3,
+        "specificHeatJPerKgK": 800
+      },
+      "optics": {
+        "opaque": true
+      }
+    },
+    "core:sand": {
+      "behavior": "powder",
+      "appearance": {
+        "colorRange": [
+          "#CB8956",
+          "#FFCC82"
+        ]
+      },
+      "physics": {
+        "densityKgPerM3": 1650,
+        "friction": 0.35
+      },
+      "thermal": {
+        "conductivityWPerMK": 0.3,
+        "specificHeatJPerKgK": 830
+      }
+    },
+    "core:water": {
+      "behavior": "liquid",
+      "appearance": {
+        "colorRange": [
+          "#2776A7",
+          "#43ACDE"
+        ]
+      },
+      "physics": {
+        "densityKgPerM3": 1000,
+        "friction": 0.1
+      },
+      "thermal": {
+        "conductivityWPerMK": 0.6,
+        "specificHeatJPerKgK": 4180
+      }
+    },
+    "core:gas": {
+      "behavior": "gas",
+      "appearance": {
+        "colorRange": [
+          "#525671",
+          "#777F9C"
+        ]
+      },
+      "physics": {
+        "densityKgPerM3": 0.7,
+        "friction": 0.1
+      },
+      "thermal": {
+        "conductivityWPerMK": 0.02,
+        "specificHeatJPerKgK": 1010
+      }
+    },
+    "core:iron": {
+      "behavior": "solid",
+      "appearance": {
+        "colorRange": [
+          "#78808A",
+          "#BCC1C8"
+        ]
+      },
+      "physics": {
+        "densityKgPerM3": 7900,
+        "friction": 0.65
+      },
+      "thermal": {
+        "conductivityWPerMK": 80,
+        "specificHeatJPerKgK": 440
+      },
+      "optics": {
+        "opaque": true
+      },
+      "fields": [
+        "core-demo:wetness"
+      ]
+    },
+    "core:rust": {
+      "behavior": "solid",
+      "appearance": {
+        "colorRange": [
+          "#712D20",
+          "#B85E35"
+        ]
+      },
+      "physics": {
+        "densityKgPerM3": 3900,
+        "friction": 0.8
+      },
+      "thermal": {
+        "conductivityWPerMK": 3,
+        "specificHeatJPerKgK": 650
+      },
+      "optics": {
+        "opaque": true
+      }
+    },
+    "core:lantern": {
+      "behavior": "solid",
+      "appearance": {
+        "colorRange": [
+          "#E88637",
+          "#FFB94D"
+        ]
+      },
+      "physics": {
+        "densityKgPerM3": 1200,
+        "friction": 0.8
+      },
+      "thermal": {
+        "conductivityWPerMK": 0.25,
+        "specificHeatJPerKgK": 800
+      },
+      "optics": {
+        "emission": {
+          "color": [
+            255,
+            174,
+            88
+          ],
+          "intensity": 235,
+          "radius": 25
+        }
+      }
+    }
+  },
+  "reactions": [
+    {
+      "id": "core-demo:wet",
+      "on": "contact",
+      "target": "core:iron",
+      "neighbor": "core:water",
+      "afterSeconds": 0.12,
+      "priority": 1,
+      "result": {
+        "setFields": {
+          "core-demo:wetness": 0.9
+        }
+      }
+    },
+    {
+      "id": "core-demo:rust",
+      "on": "contact",
+      "target": "core:iron",
+      "neighbor": "core:water",
+      "afterSeconds": 0.6,
+      "priority": 2,
+      "when": {
+        "core-demo:wetness": {
+          "min": 0.8
+        }
+      },
+      "result": {
+        "replaceTargetWith": "core:rust"
+      }
+    }
+  ]
+}

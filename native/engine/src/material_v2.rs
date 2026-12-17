@@ -358,6 +358,13 @@ impl MaterialCatalogV2 {
         .map_err(|e: io::Error| bad(format!("{path}: {e}")))
     }
 
+    pub fn ambient_c(&self) -> f64 {
+        self.package.ambient_c
+    }
+    pub fn tick_seconds(&self) -> f64 {
+        self.package.tick_seconds
+    }
+
     pub fn element(&self, id: &str) -> Option<&ElementV2> {
         self.package.elements.get(id)
     }
