@@ -656,6 +656,12 @@ impl MaterialWorld {
         })
     }
 
+    /// Sensible thermal energy in joules relative to the configured ambient temperature.
+    /// Replacements and mass edits may change this value without a recorded transfer.
+    pub fn thermal_energy_j(&self) -> f64 {
+        self.thermal.energy_j()
+    }
+
     pub fn mass_kg(&self, x: usize, y: usize) -> Option<f64> {
         self.particle((x, y))
             .map(|p| p.density * self.cell_volume_m3)

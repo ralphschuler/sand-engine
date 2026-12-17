@@ -64,7 +64,10 @@ höchste Priorität; bei Gleichstand die lexikalisch kleinere Regel-ID. Felder
 werden gegen die Definition des resultierenden Materials geprüft. Ein
 Materialersatz erhält die Temperatur und kompatible Feldwerte, nicht
 zwangsläufig Masse oder chemische Energie; dafür bräuchte es ein separates
-Reaktionsmodell.
+Reaktionsmodell. `MaterialWorld::thermal_energy_j()` misst die fühlbare
+Wärme relativ zur Umgebungstemperatur in Joule. Dieser Wert enthält weder
+chemische noch latente Energie und Änderungen durch Ersatz oder Masseneingriffe
+sind keine bilanzierten Wärmeflüsse.
 
 ```sh
 cargo test -p sand-engine --test material_v2 --locked
