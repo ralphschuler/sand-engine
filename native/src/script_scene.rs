@@ -1,16 +1,11 @@
 //! Optional v2 presentation. Validated scene bindings translate mod-owned values
 //! into reusable drawing primitives; there are no per-mod drawing actions.
-use crate::script_mod::{self, ScriptMod};
+use crate::{package_watch, script_mod::{self, ScriptMod}};
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    mpsc, Arc,
-};
-use std::time::Duration;
 
 type State = BTreeMap<String, Value>;
 
@@ -116,26 +111,7 @@ fn revision(home: &Path) -> io::Result<u64> {
     Ok(hash.finish())
 }
 
-pub struct SceneWatcher {
-    queue: mpsc::Receiver<io::Result<ScriptScene>>,
-    stop: Arc<AtomicBool>,
-}
-
-impl SceneWatcher {
-    pub fn wait_for_change(&mut self, timeout: Duration) -> Option<io::Result<ScriptScene>> {
-        self.queue.recv_timeout(timeout).ok()
-    }
-
-    pub fn poll(&self) -> Option<io::Result<ScriptScene>> {
-        self.queue.try_recv().ok()
-    }
-}
-
-impl Drop for SceneWatcher {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-    }
-}
+pub type SceneWatcher = package_watch::StablePackageWatcher<ScriptScene>;
 
 fn color(v: &str) -> io::Result<u32> {
     v.strip_prefix('#')
@@ -260,52 +236,13 @@ impl ScriptScene {
     /// Sample only the declared package, off-thread. Require two identical
     /// observations around edits before offering a complete immutable candidate.
     pub fn watcher(&self, home: &Path) -> io::Result<SceneWatcher> {
-        let home = home.canonicalize()?;
-        let initial = self.revision;
-        let (send, queue) = mpsc::sync_channel(1);
-        let stop = Arc::new(AtomicBool::new(false));
-        let flag = stop.clone();
-        std::thread::Builder::new()
-            .name("script-mod-reload".into())
-            .spawn(move || {
-                let mut last = Ok(initial);
-                let mut stable = None;
-                while !flag.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(400));
-                    if flag.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    let now = revision(&home).map_err(|e| e.to_string());
-                    if now == last {
-                        stable = None;
-                        continue;
-                    }
-                    if stable.as_ref() != Some(&now) {
-                        stable = Some(now);
-                        continue;
-                    }
-                    let candidate = match &now {
-                        Ok(expected) => {
-                            let found = Self::load(&home);
-                            if revision(&home).ok() != Some(*expected) {
-                                stable = None;
-                                continue;
-                            }
-                            found
-                        }
-                        Err(e) => Err(bad(e.clone())),
-                    };
-                    match send.try_send(candidate) {
-                        Ok(()) => {
-                            last = now;
-                            stable = None;
-                        }
-                        Err(mpsc::TrySendError::Full(_)) => {}
-                        Err(mpsc::TrySendError::Disconnected(_)) => break,
-                    }
-                }
-            })?;
-        Ok(SceneWatcher { queue, stop })
+        package_watch::watch(
+            "script-mod-reload",
+            home.canonicalize()?,
+            self.revision,
+            revision,
+            Self::load,
+        )
     }
 
     pub fn dispatch(&mut self, name: &str, input: Value) -> io::Result<()> {
@@ -411,6 +348,7 @@ pub fn window_with_core(
     let mut world = core
         .map(|folder| crate::core_scene::CoreWorld::load(folder, &home))
         .transpose()?;
+    let core_watcher = world.as_ref().map(crate::core_scene::CoreWorld::watcher).transpose()?.flatten();
     let mut next_physics = Instant::now();
     let events = EventLoop::new()?;
     let win = Arc::new(
@@ -458,6 +396,11 @@ pub fn window_with_core(
                 }
                 (ElementState::Pressed, Key::Character("r" | "R")) if !event.repeat => {
                     previous = None;
+                    if let Some(world) = &mut world {
+                        if let Err(error) = world.try_reload() {
+                            eprintln!("Script preview kept the previous Core scripts: {error}");
+                        }
+                    }
                     scene.try_reload(&home).map(|_| true)
                 }
                 _ => return,
@@ -530,6 +473,12 @@ pub fn window_with_core(
                 let mut changed = false;
                 let mut deadline = current + Duration::from_secs(1);
                 if let Some(world) = &mut world {
+                    if let Some(candidate) = core_watcher.as_ref().and_then(|watcher| watcher.poll()) {
+                        match world.apply_reload(candidate) {
+                            Ok(()) => changed = true,
+                            Err(error) => eprintln!("Script preview kept the previous Core scripts: {error}"),
+                        }
+                    }
                     let dt = world.tick_duration().max(Duration::from_millis(8));
                     for _ in 0..4 {
                         if next_physics > current {
