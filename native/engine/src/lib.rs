@@ -13,3 +13,8 @@ pub use types::{element, material, valid_name, validate_catalog, Cell, Material,
 
 mod thermal;
 pub use thermal::{ThermalCatalog, ThermalWorld};
+
+mod material_v2;
+pub use material_v2::{
+    AppearanceV2, Behavior, ElementV2, MaterialCatalogV2, MaterialWorld, PhysicsV2,
+};

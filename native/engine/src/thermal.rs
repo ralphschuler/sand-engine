@@ -237,6 +237,20 @@ impl ThermalWorld {
         Ok(())
     }
 
+    pub(crate) fn replace_material(&mut self, pos: Point, id: &str) {
+        let idx = self.ids[id];
+        self.cells
+            .get_mut(&pos)
+            .expect("checked reaction position")
+            .material = idx;
+        if self.materials[idx].radiation.is_some() {
+            self.emitters.insert(pos);
+        } else {
+            self.emitters.remove(&pos);
+        }
+        self.active.insert(pos);
+    }
+
     /// Thermal energy relative to the ambient baseline, not total system energy.
     pub fn energy_j(&self) -> f64 {
         self.cells

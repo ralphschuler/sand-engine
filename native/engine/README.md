@@ -42,3 +42,32 @@ cargo run --manifest-path native/Cargo.toml -p sand-engine --example thermal_v2 
 Der thermische v2-Solver ist zunächst über die Engine-Bibliothek und das
 Headless-Beispiel nutzbar. Er ist nicht in den v1-Fensterhost oder dessen
 Spielstände eingeschaltet.
+
+## Materialdefinitionen und Kontaktregeln (v2, opt-in)
+
+[Beispielpaket](tests/fixtures/material-v2.json): `MaterialCatalogV2::from_json`
+verknüpft namensbasierte Elementdefinitionen, thermische Parameter, typisierte
+Zellfelder und Kontaktregeln. Farben, Reibung, Dichte und Verhalten sind
+Materialdaten; Temperatur und eigene Felder tragen die Zellen. Zahlenfelder
+haben Einheit, Standard und Grenzen; Boolean-Felder einen Standard. Es wird
+nur vom Standard abweichender Zustand pro Zelle gespeichert. Reibung,
+Porosität, Farbe und Verhalten sind beschriebene Parameter; dieser Scope
+bindet sie noch nicht an Bewegung, Darstellung oder Flüssigkeitstransport.
+
+`MaterialWorld` wendet erst Wärme, dann Kontaktreaktionen an. Eine Regel
+nennt Zielmaterial, kardinal angrenzendes Material, optionale Feldbedingungen,
+Wartezeit und Ergebnis. Die Wartezeit zählt nur unterbrechungsfreien Kontakt,
+bei gleicher Position und erfüllten Bedingungen. Pro Ziel gewinnt die
+höchste Priorität; bei Gleichstand die lexikalisch kleinere Regel-ID. Felder
+werden gegen die Definition des resultierenden Materials geprüft. Ein
+Materialersatz erhält die Temperatur und kompatible Feldwerte, nicht
+zwangsläufig Masse oder chemische Energie; dafür bräuchte es ein separates
+Reaktionsmodell.
+
+```sh
+cargo test --manifest-path native/Cargo.toml -p sand-engine --test material_v2 --locked
+```
+
+Der v2-Katalog ist ein opt-in Bibliotheksvertrag. Der alte Fenster-Host nutzt
+ihn noch nicht. Rhai, frei komponierbare Eingabeereignisse und
+Feuchtigkeitsdiffusion sind nicht Teil dieses PRs.
